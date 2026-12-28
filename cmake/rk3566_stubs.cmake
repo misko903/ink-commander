@@ -17,3 +17,7 @@ foreach(header inkview.h hwconfig.h)  # the rest of the sysroot belongs to anoth
     configure_file(${PB_SDK}/usr/arm-obreey-linux-gnueabi/sysroot/usr/local/include/${header}
         ${STUBS}/usr/local/include/${header} COPYONLY)
 endforeach()
+foreach(header zlib.h zconf.h)  # inkview.h includes them, and the cross compiler has none of its own
+    configure_file(${PB_SDK}/usr/arm-obreey-linux-gnueabi/sysroot/usr/include/${header}
+        ${STUBS}/usr/local/include/${header} COPYONLY)
+endforeach()

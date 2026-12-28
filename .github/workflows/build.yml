@@ -1,0 +1,55 @@
+name: Build
+# Every push is tested and built for both kinds of readers. A tag vX.Y.Z also attaches ink-commander-pocketbook.zip, one
+# package for all readers, to the release of that name.
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      SDK: ${{ github.workspace }}/../sdk
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Tests
+        run: cmake -B build && cmake --build build -j && ./build/tests
+      - name: Fetch the SDK (SDK-B288 only)
+        timeout-minutes: 15
+        run: |
+          git clone --depth 1 --filter=blob:none --sparse -b 6.5 https://github.com/pocketbook/SDK_6.3.0.git "$SDK"
+          git -C "$SDK" sparse-checkout set SDK-B288
+          # its clang needs libtinfo.so.5, which Ubuntu 24.04 no longer ships
+          curl -sSfLo /tmp/libtinfo5.deb https://archive.ubuntu.com/ubuntu/pool/universe/n/ncurses/libtinfo5_6.3-2_amd64.deb
+          echo "d2597b5aec92a930cf549e1b429ad892595813e72ec7814685ea146a9fb715e5  /tmp/libtinfo5.deb" | sha256sum -c -
+          sudo dpkg -i /tmp/libtinfo5.deb
+          "$SDK/SDK-B288/bin/update_path.sh" >/dev/null
+      - name: Build
+        run: |
+          case "$GITHUB_REF" in refs/tags/v*) VERSION="${GITHUB_REF_NAME#v}" ;; *) VERSION="dev-${GITHUB_SHA::7}" ;; esac
+          cmake -B build-arm -DIC_DEVICE=ON -DIC_VERSION="$VERSION" -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_TOOLCHAIN_FILE="$SDK/SDK-B288/share/cmake/arm_conf.cmake"
+          cmake --build build-arm -j
+          sudo docker run --rm -v "$PWD:$PWD" -v "$SDK:$SDK:ro" -w "$PWD" ubuntu:22.04 tools/build_rk3566.sh "$VERSION" "$SDK/SDK-B288"
+          tools/package.sh build-arm build-rk3566 dist
+          (cd dist && zip -X -r ../ink-commander-pocketbook.zip applications)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ink-commander-pocketbook
+          path: ink-commander-pocketbook.zip
+      - name: Attach the package to the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "Ink Commander ${TAG#v}" --notes ""
+          gh release upload "$TAG" ink-commander-pocketbook.zip

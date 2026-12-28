@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.13)
-project(inkcommander CXX)
+project(inkcommander CXX C)
 set(CMAKE_CXX_STANDARD 14)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -11,10 +11,16 @@ target_include_directories(core PUBLIC src/core)
 target_compile_options(core PRIVATE -Wall -Wextra)
 if(IC_DEVICE)
     # Toolchain: SDK-B288/share/cmake/arm_conf.cmake after SDK-B288/bin/update_path.sh
+    # For the readers with RK3566: cmake/rk3566.cmake and -DPB_SDK=<SDK-B288>
     set(CMAKE_SKIP_RPATH ON)
+    if(IC_PLATFORM STREQUAL "rk3566")
+        include(cmake/rk3566_stubs.cmake)
+    else()
+        set(PB_SYSROOT ${CMAKE_FIND_ROOT_PATH})
+    endif()
     file(GLOB UI src/ui/*.cpp)
     add_executable(inkcommander ${UI})
-    target_include_directories(inkcommander PRIVATE ${CMAKE_FIND_ROOT_PATH}/usr/local/include ${CMAKE_FIND_ROOT_PATH}/usr/include
+    target_include_directories(inkcommander PRIVATE ${PB_SYSROOT}/usr/local/include ${PB_SYSROOT}/usr/include
         ${FREETYPE_INCLUDE_DIRS})
     target_compile_definitions(inkcommander PRIVATE IC_VERSION="${IC_VERSION}")
     target_link_directories(inkcommander PRIVATE ${PB_LINK_DIRECTORIES})

@@ -1,8 +1,27 @@
 # Ink Commander
 
-A file manager with two panels for PocketBook readers. Unofficial, not affiliated with PocketBook. Trial version.
+A file manager with two panels for PocketBook readers, in the manner of Double Commander. The reader lies on its longer side and the panels are side by side. Unofficial, not affiliated with PocketBook.
+
+**Test version.** So far it has run only in a simulator on a PC, not on a real reader. Try it on copies of your books first.
+
+- Copy and move from the panel with the black header to the other one, rename, make folders, open books.
+- Deleted and replaced files go to a trash and can be brought back.
+- A copy gets its name only when it is complete, so Cancel or an empty battery leaves no half of a book.
+- The folder `system` cannot be changed; it and `applications` are hidden until you switch them on.
+- English, Slovak, Czech, German, Polish, French, Spanish and Italian.
+
+## Installation
+
+From [PB Community Market](https://github.com/misko903/pocketbook-market), or unpack `ink-commander-pocketbook.zip` from the latest release into the root of the reader's storage.
+
+The log is in `system/config/ink-commander/log.txt`, the trash in `system/ink-commander/trash`. Empty the trash before you remove the application.
+
+## Building
 
 - Tests: `cmake -B build && cmake --build build && ./build/tests`
 - The screens on a PC: `tools/simulator/build.sh`
-- For the reader: `cmake -B build-arm -DIC_DEVICE=ON -DIC_VERSION=0.1.0 -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=<SDK-B288>/share/cmake/arm_conf.cmake && cmake --build build-arm`
-- On the reader the application keeps its log in `system/config/ink-commander/log.txt` and the trash in `system/ink-commander/trash`.
+- For the reader: see `.github/workflows/build.yml`. A tag `vX.Y.Z` attaches the package to the release.
+
+## License
+
+GPL-3.0. The simulator comes from [POCKETBOOK-APPS](https://github.com/eVersor-HN/POCKETBOOK-APPS) (MIT, see `tools/simulator/LICENSE`).

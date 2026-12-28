@@ -1,2 +1,5 @@
 build/
 build-arm/
+build-rk3566/
+dist/
+*.zip

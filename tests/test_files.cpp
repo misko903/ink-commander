@@ -140,6 +140,8 @@ TEST(names) {
     CHECK_EQ(validName("a."), "err_name_end");
     CHECK(isBook("X.FB2.ZIP"));
     CHECK(!isBook("X.zip"));
+    CHECK(isPicture("a b.JPG"));
+    CHECK(!isPicture("jpg"));
 }
 
 TEST(listing_hides_the_system) {

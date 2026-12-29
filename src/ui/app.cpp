@@ -2,6 +2,7 @@
 
 #include <inkview.h>
 #include <sys/stat.h>
+#include <unistd.h>
 
 #include <algorithm>
 #include <cmath>
@@ -28,6 +29,9 @@ const std::string CONFIG = ROOT + "/system/config/ink-commander";
 const std::string STATE = CONFIG + "/state.txt";
 const std::string LOG = CONFIG + "/log.txt";
 const char* const TITLE = "Ink Commander";
+const std::string LOADING = CONFIG + "/loading-pictures";  // there only while covers are read
+const size_t MAX_COVERS = 72;    // in the memory
+const long long MAX_PICTURE = 20LL << 20;
 const long MAX_LOG = 256 * 1024;
 const size_t MAX_FOUND = 500;
 const int MAX_FAVORITES = 6;     // so that the menu fits
@@ -54,6 +58,7 @@ void later(std::function<void()> fn) {
 }
 void taskTimer() { ui->pollTask(); }
 void bookTimer() { ui->pollBooks(); }
+void coverTimer() { ui->pollCovers(); }
 void progressTrampoline(int) { ui->cancelTask(); }
 void dialogTrampoline(int button) {
     auto fn = std::move(dialogDone);
@@ -193,9 +198,18 @@ int Ui::onEvent(int type, int par1, int par2) {
             appLog("start %s, %s, reader %s, firmware %s, orientation %d", IC_VERSION, language.c_str(), GetDeviceModel(),
                    GetSoftwareVersion(), firstOrientation_);
             files_.cleanUp();
+            if (exists(LOADING)) {  // a broken book has ended the program: the next start must not try it again
+                appLog("the pictures were not finished, back to the list");
+                for (Panel& p : panels_) p.style = Style::List;
+                unlink(LOADING.c_str());
+            }
             break;
         }
+        case EVT_HIDE:
+            hidden_ = true;
+            break;
         case EVT_SHOW:
+            hidden_ = false;
             if (task_) break;
             turnScreen();
             layout();
@@ -227,6 +241,7 @@ int Ui::onEvent(int type, int par1, int par2) {
                 if (thread_.joinable()) thread_.join();
             }
             saveState();
+            unlink(LOADING.c_str());
             SetOrientation(firstOrientation_);
             appLog("exit");
             break;
@@ -260,8 +275,7 @@ void Ui::layout() {
     footH_ = side / 25;
     barH_ = side / 14;
     const int room = area(0).h - headH_ - footH_;
-    perPage_ = std::max(1, room / (side / 18));
-    rowH_ = room / perPage_;
+    rowH_ = room / std::max(1, room / (side / 18));
     listPage_ = std::max(1, (height_ - headH_ - footH_ - barH_) / rowH_);
 }
 
@@ -280,6 +294,35 @@ Ui::Area Ui::headArea(int index) const {
         a.w = index ? width_ - a.x : width_ / 2 - 1;
     }
     return a;
+}
+
+Ui::Grid Ui::grid(int index) const {
+    const Panel& p = panels_[index];
+    const Area a = area(index);
+    const int room = a.h - headH_ - footH_, side = std::max(width_, height_);
+    if (p.path.empty() || p.style == Style::List) return {1, std::max(1, room / rowH_), a.w, rowH_};
+    if (p.style == Style::Details) {
+        const int lines = std::max(1, room / (side / 26));
+        return {1, lines, a.w, room / lines};
+    }
+    const int columns = std::max(2, (a.w + side / 16) / (side / 8)), lines = std::max(1, (room + side / 11) / (side * 2 / 11));
+    return {columns, lines, a.w / columns, room / lines};
+}
+
+Ui::Area Ui::cell(int index, int row) const {
+    const Area a = area(index);
+    const Grid g = grid(index);
+    const int i = row - panels_[index].page * g.count();
+    return {a.x + i % g.columns * g.w, a.y + headH_ + i / g.columns * g.h, g.w, g.h};
+}
+
+int Ui::rowAt(int index, int x, int y) const {
+    const Area a = area(index);
+    const Grid g = grid(index);
+    const int column = (x - a.x) / g.w, line = (y - a.y - headH_) / g.h;
+    if (x < a.x || y < a.y + headH_ || column >= g.columns || line >= g.lines) return -1;
+    const int row = panels_[index].page * g.count() + line * g.columns + column;
+    return row < rowCount(panels_[index]) ? row : -1;
 }
 
 int Ui::panelAt(int x, int y) const {
@@ -354,6 +397,141 @@ void Ui::drawHead(int x, int y, int w, Icon icon, const std::string& text, bool 
     DrawTextRect(tx, y, tw, headH_ - 3, shortened(fitting(text, tw), tw).c_str(), ALIGN_LEFT | VALIGN_MIDDLE | DOTS);
 }
 
+void Ui::drawBox(int x, int y, int size, bool on) {
+    FillArea(x, y, size, size, on ? BLACK : WHITE);
+    if (on) drawIcon(Icon::Tick, x + size / 8, y + size / 8, size * 3 / 4, WHITE, BLACK);
+    else frame(x, y, size, size, 3, BLACK);
+}
+
+void Ui::drawCell(int index, int row) {
+    const Panel& p = panels_[index];
+    const Area c = cell(index, row);
+    FillArea(c.x, c.y, c.w, c.h, WHITE);
+    if (p.path.empty() || p.style == Style::List) drawRow(c.x, c.w, c.y, rowView(p, row));
+    else if (p.style == Style::Details) drawDetails(c, p, row);
+    else drawTile(index, c, row);
+}
+
+void Ui::drawDetails(const Area& a, const Panel& p, int row) {
+    const bool up = hasUp(p) && row == 0;
+    const Entry e = up ? Entry() : p.entries[row - (hasUp(p) ? 1 : 0)];
+    const int s = a.h * 3 / 5, box = a.h * 3 / 5, x = a.x + margin_ + s + margin_ / 2;
+    drawIcon(up ? Icon::Up : e.dir ? Icon::Folder : isBook(e.name) ? Icon::Book : Icon::File, a.x + margin_, a.y + (a.h - s) / 2, s, BLACK);
+    int right = a.x + a.w - margin_;
+    if (!up) {
+        right -= box;
+        drawBox(right, a.y + (a.h - box) / 2, box, p.marked.count(e.name) > 0);
+        right -= margin_ / 2;
+        SetFont(barFonts[2], DGRAY);
+        const int dateW = StringWidth("28. 12. 2028") + margin_ / 2, sizeW = StringWidth("888 MB") + margin_ / 2;
+        DrawTextRect(right - dateW, a.y, dateW, a.h, dateText(e.mtime).c_str(), ALIGN_RIGHT | VALIGN_MIDDLE);
+        right -= dateW;
+        if (!e.dir) DrawTextRect(right - sizeW, a.y, sizeW, a.h, sizeText(e.size).c_str(), ALIGN_RIGHT | VALIGN_MIDDLE);
+        right -= sizeW + margin_ / 3;
+    }
+    SetFont(subFont, BLACK);
+    DrawTextRect(x, a.y, right - x, a.h, shortened(up ? ".." : e.name, right - x).c_str(), ALIGN_LEFT | VALIGN_MIDDLE | DOTS);
+    FillArea(a.x, a.y + a.h - 1, a.w, 1, LGRAY);
+}
+
+std::string Ui::coverKey(const std::string& path, const Entry& e, int w, int h) const {
+    return path + "|" + std::to_string(e.mtime) + "|" + std::to_string(w) + "x" + std::to_string(h);
+}
+
+void Ui::drawTile(int index, const Area& a, int row) {
+    const Panel& p = panels_[index];
+    const bool up = hasUp(p) && row == 0;
+    const Entry e = up ? Entry() : p.entries[row - (hasUp(p) ? 1 : 0)];
+    SetFont(barFonts[2], BLACK);
+    const int gap = margin_ / 3, line = rowH_ * 7 / 20, w = a.w - 2 * gap, h = a.h - 2 * line - 2 * gap, y = a.y + a.h - 2 * line - gap / 2;
+    const Picture* picture = nullptr;
+    if (!e.dir && (isBook(e.name) || (isPicture(e.name) && e.size <= MAX_PICTURE))) {
+        const auto it = covers_.find(coverKey(joinPath(p.path, e.name), e, w, h));
+        if (it == covers_.end()) {
+            waiting_.push_back({index, row, e.name});
+        } else {
+            it->second.used = ++coverClock_;
+            picture = it->second.picture;
+        }
+    }
+    if (picture) {
+        drawPicture(picture, a.x + gap, a.y + gap, w, h);
+    } else {
+        const int s = std::min(w, h) * 3 / 5;
+        drawIcon(up ? Icon::Up : e.dir ? Icon::Folder : isBook(e.name) ? Icon::Book : Icon::File, a.x + (a.w - s) / 2, a.y + gap + (h - s) / 2, s, BLACK);
+    }
+    // two lines, divided between words when it is possible
+    std::string first = up ? ".." : e.name, second;
+    if (StringWidth(first.c_str()) > w) {
+        size_t cut = 0, space = 0;
+        for (size_t i = 1; i < first.size(); ++i) {
+            if ((static_cast<unsigned char>(first[i]) & 0xc0) == 0x80) continue;
+            if (StringWidth(first.substr(0, i).c_str()) > w) break;
+            cut = i;
+            if (first[i] == ' ') space = i;
+        }
+        if (space > cut / 2) cut = space;
+        second = first.substr(cut);
+        first = first.substr(0, cut);
+        second.erase(0, second.find_first_not_of(' '));
+    }
+    SetFont(barFonts[2], BLACK);
+    DrawTextRect(a.x + gap, y, w, line, first.c_str(), ALIGN_CENTER | VALIGN_MIDDLE);
+    if (!second.empty()) DrawTextRect(a.x + gap, y + line, w, line, shortened(second, w).c_str(), ALIGN_CENTER | VALIGN_MIDDLE | DOTS);
+    const int box = rowH_ / 2;
+    if (!up) drawBox(a.x + a.w - gap - box, a.y + gap, box, p.marked.count(e.name) > 0);
+}
+
+// Covers take long, so the page is shown with icons first. One is loaded at a time, a touch can come in between.
+void Ui::coverStep() {
+    if (waiting_.empty() || task_ || menuOpen_ || inList() || hidden_) return;  // all of them end with a new drawing
+    if (dialogDone || typedDone) return SetHardTimer("ic_covers", coverTimer, 500);  // these do not
+    if (!coversLoaded_) {
+        mk::writeFileAtomic(LOADING, "");
+        coverShown_ = std::time(nullptr);
+    }
+    const Waiting next = waiting_.front();
+    waiting_.erase(waiting_.begin());
+    const Panel& p = panels_[next.index];
+    const int i = next.row - (hasUp(p) ? 1 : 0);
+    const bool here = visible(next.index) && p.style == Style::Pictures && next.row / perPage(next.index) == p.page && i >= 0 &&
+                      i < static_cast<int>(p.entries.size()) && p.entries[i].name == next.name;
+    if (here) {
+        const Entry& e = p.entries[i];
+        const Area a = cell(next.index, next.row);
+        const int gap = margin_ / 3, w = a.w - 2 * gap, h = a.h - 2 * (rowH_ * 7 / 20) - 2 * gap;  // as in drawTile
+        const std::string path = joinPath(p.path, e.name);
+        while (covers_.size() >= MAX_COVERS) {
+            auto oldest = covers_.begin();
+            for (auto it = covers_.begin(); it != covers_.end(); ++it)
+                if (it->second.used < oldest->second.used) oldest = it;
+            freePicture(oldest->second.picture);
+            covers_.erase(oldest);
+        }
+        Cover& c = covers_[coverKey(path, e, w, h)];
+        if (!c.picture) c.picture = loadPicture(path.c_str(), isBook(e.name), w, h);
+        c.used = ++coverClock_;
+        ++coversLoaded_;
+        if (c.picture) {
+            drawCell(next.index, next.row);
+            coverPanels_.insert(next.index);
+        }
+    }
+    const std::time_t now = std::time(nullptr);
+    if (waiting_.empty() || now - coverShown_ >= 2) {  // not after each one, the display is slow
+        for (int panel : coverPanels_) refresh(area(panel).x, area(panel).y + headH_, area(panel).w, area(panel).h - headH_ - footH_);
+        coverPanels_.clear();
+        coverShown_ = now;
+    }
+    if (waiting_.empty()) {
+        appLog("covers: %d", coversLoaded_);
+        coversLoaded_ = 0;
+        unlink(LOADING.c_str());
+    } else {
+        SetHardTimer("ic_covers", coverTimer, 20);
+    }
+}
+
 void Ui::drawRow(int x, int w, int y, const RowView& row) {
     const int s = rowH_ * 3 / 5, box = rowH_ / 2;
     drawIcon(row.icon, x + margin_, y + (rowH_ - s) / 2, s, BLACK);
@@ -367,15 +545,7 @@ void Ui::drawRow(int x, int w, int y, const RowView& row) {
         SetFont(subFont, DGRAY);
         DrawTextRect(tx, y + rowH_ * 11 / 20, tw, rowH_ * 8 / 20, shortened(row.subtitle, tw).c_str(), ALIGN_LEFT | VALIGN_MIDDLE | DOTS);
     }
-    if (row.check >= 0) {
-        const int bx = x + w - margin_ - box, by = y + (rowH_ - box) / 2;
-        if (row.check) {
-            FillArea(bx, by, box, box, BLACK);
-            drawIcon(Icon::Tick, bx + box / 8, by + box / 8, box * 3 / 4, WHITE, BLACK);
-        } else {
-            frame(bx, by, box, box, 3, BLACK);
-        }
-    }
+    if (row.check >= 0) drawBox(x + w - margin_ - box, y + (rowH_ - box) / 2, box, row.check);
     FillArea(x, y + rowH_ - 1, w, 1, LGRAY);
 }
 
@@ -413,7 +583,7 @@ void Ui::drawPager(int x, int w, int bottom, int page, int count) {
 void Ui::drawPanelFoot(int index) {
     const Panel& p = panels_[index];
     const Area a = area(index);
-    const int x = a.x, w = a.w, y = a.y + a.h - footH_, count = pages(rowCount(p), perPage_);
+    const int x = a.x, w = a.w, y = a.y + a.h - footH_, count = pages(rowCount(p), perPage(index));
     FillArea(x, y, w, footH_, WHITE);
     FillArea(x, y, w, 3, BLACK);
     std::string text;
@@ -452,11 +622,13 @@ void Ui::drawPanel(int index) {
     if (!visible(index)) return drawPanelHead(index);
     Panel& p = panels_[index];
     const Area a = area(index);
-    const int top = a.y + headH_, count = rowCount(p);
-    p.page = std::max(0, std::min(p.page, pages(count, perPage_) - 1));
+    const int top = a.y + headH_, count = rowCount(p), n = perPage(index);
+    p.page = std::max(0, std::min(p.page, pages(count, n) - 1));
+    waiting_.erase(std::remove_if(waiting_.begin(), waiting_.end(), [index](const Waiting& w) { return w.index == index; }), waiting_.end());
     FillArea(a.x, top, a.w, a.h - headH_, WHITE);
     drawPanelHead(index);
-    for (int i = 0; i < perPage_ && p.page * perPage_ + i < count; ++i) drawRow(a.x, a.w, top + i * rowH_, rowView(p, p.page * perPage_ + i));
+    for (int row = p.page * n; row < count && row < (p.page + 1) * n; ++row) drawCell(index, row);
+    if (!waiting_.empty()) SetHardTimer("ic_covers", coverTimer, 100);
     if (p.entries.empty()) {
         SetFont(rowFont, DGRAY);
         DrawTextRect(a.x, top + rowH_, a.w, rowH_, T("empty"), ALIGN_CENTER | VALIGN_MIDDLE);
@@ -659,7 +831,7 @@ void Ui::place(int index, const std::string& path, const std::string& show) {
     p.page = 0;
     load(p);
     for (int i = 0; i < static_cast<int>(p.entries.size()); ++i)
-        if (p.entries[i].name == show) p.page = (i + (hasUp(p) ? 1 : 0)) / perPage_;
+        if (p.entries[i].name == show) p.page = (i + (hasUp(p) ? 1 : 0)) / perPage(index);
 }
 
 void Ui::go(int index, const std::string& path, const std::string& show) {
@@ -693,7 +865,7 @@ void Ui::activate(int index) {
 void Ui::flip(int index, int step) {
     Panel& p = panels_[index];
     const int next = p.page + step;
-    if (next < 0 || next >= pages(rowCount(p), perPage_)) return;
+    if (next < 0 || next >= pages(rowCount(p), perPage(index))) return;
     p.page = next;
     drawPanel(index);
     const Area a = area(index);
@@ -711,15 +883,13 @@ void Ui::toggle(int index, int row) {
     Panel& p = panels_[index];
     const std::string& name = p.entries[row - (hasUp(p) ? 1 : 0)].name;
     if (!p.marked.erase(name)) p.marked.insert(name);
-    const Area a = area(index);
-    const int y = a.y + headH_ + (row - p.page * perPage_) * rowH_, x = a.x, w = a.w;
-    FillArea(x, y, w, rowH_, WHITE);
-    drawRow(x, w, y, rowView(p, row));
+    const Area a = area(index), c = cell(index, row);
+    drawCell(index, row);
     drawPanelFoot(index);
     drawBar();
-    PartialUpdate(x, y, w, rowH_);
+    PartialUpdate(c.x, c.y, c.w, c.h);
     if (view_ == View::Above && !index) {
-        PartialUpdate(x, a.y + a.h - footH_, w, footH_);
+        PartialUpdate(a.x, a.y + a.h - footH_, a.w, footH_);
         refresh(0, height_ - barH_, width_, barH_);
     } else {
         refresh(0, height_ - barH_ - footH_, width_, barH_ + footH_);
@@ -778,21 +948,23 @@ void Ui::tap(int x, int y) {
     const int index = panelAt(x, y);
     const Panel& p = panels_[index];
     const Area a = area(index);
-    const int px = x - a.x, pw = a.w, line = (y - a.y - headH_) / rowH_;
+    const int px = x - a.x, pw = a.w;
     if (y < a.y + headH_) {
         const Area h = headArea(index);
         if (index == active_ || x >= h.x + h.w - headH_ * 5 / 4) return favorites(index);  // the star
         return activate(index);
     }
     if (y >= a.y + a.h - footH_) {
-        if (px >= pw * 11 / 20 && pages(rowCount(p), perPage_) > 1) flip(index, px < pw * 39 / 50 ? -1 : 1);
+        if (px >= pw * 11 / 20 && pages(rowCount(p), perPage(index)) > 1) flip(index, px < pw * 39 / 50 ? -1 : 1);
         else activate(index);
         return;
     }
-    const int row = p.page * perPage_ + line;
-    if (line >= perPage_ || row >= rowCount(p)) return activate(index);
+    const int row = rowAt(index, x, y);
+    if (row < 0) return activate(index);
     const bool entry = !p.path.empty() && !(hasUp(p) && row == 0);
-    if (entry && px >= pw - margin_ * 2 - rowH_ / 2) {  // the box and what is around it
+    const Area c = cell(index, row);
+    const bool corner = p.style != Style::Pictures || y < c.y + rowH_ * 3 / 4;
+    if (entry && corner && x >= c.x + c.w - rowH_ / 2 - (p.style == Style::Pictures ? margin_ : 2 * margin_)) {  // the box and what is around it
         activate(index);
         return toggle(index, row);
     }
@@ -805,8 +977,8 @@ void Ui::longTap(int x, int y) {
     const Area a = area(index);
     if (y < a.y + headH_ || y >= a.y + a.h - footH_) return;
     const Panel& p = panels_[index];
-    const int line = (y - a.y - headH_) / rowH_, row = p.page * perPage_ + line;
-    if (line >= perPage_ || row >= rowCount(p) || p.path.empty() || (hasUp(p) && row == 0)) return;
+    const int row = rowAt(index, x, y);
+    if (row < 0 || p.path.empty() || (hasUp(p) && row == 0)) return;
     active_ = index;
     entryMenu(index, row);
 }
@@ -878,6 +1050,7 @@ void Ui::moreMenu() {
             draw(false);
         }, -1},
         {T("sort"), [this] { sortMenu(); }, -1},
+        {T("style"), [this] { styleMenu(); }, -1},
         {T("view"), [this] { viewMenu(); }, -1},
         {T("usage"), [this] { usage(); }, -1},
         {T("trash"), [this] { openTrash(); }, -1},
@@ -925,6 +1098,23 @@ void Ui::sortMenu() {
         }, panels_[active_].sort == by ? CHOSEN : -1});
     }
     openMenu(T("sort"), items);
+}
+
+void Ui::styleMenu() {
+    static const std::pair<const char*, Style> STYLES[] = {{"style_list", Style::List}, {"style_details", Style::Details},
+        {"style_pictures", Style::Pictures}};
+    std::vector<MenuItem> items;
+    for (const auto& s : STYLES) {
+        const Style wanted = s.second;
+        items.push_back({T(s.first), [this, wanted] {
+            Panel& p = panels_[active_];
+            p.style = wanted;
+            p.page = 0;
+            saveState();
+            draw(false);
+        }, panels_[active_].style == wanted ? CHOSEN : -1});
+    }
+    openMenu(T("style"), items);
 }
 
 void Ui::viewMenu() {
@@ -1393,6 +1583,9 @@ void Ui::loadState() {
         if (line == "t=1") turned_ = true;
         if (line == "s=1") everything_ = true;
         if (line.compare(0, 2, "f=") == 0 && !value.empty()) favorites_.push_back(value);
+        if (line.compare(0, 2, "l=") == 0)
+            for (size_t i = 0; i < 2 && i < value.size(); ++i)
+                if (value[i] >= '0' && value[i] <= '2') panels_[i].style = static_cast<Style>(value[i] - '0');
         if (line == "v=1") view_ = View::Above;
         if (line == "v=2") view_ = View::Single;
         if (line.compare(0, 2, "o=") == 0)
@@ -1404,7 +1597,8 @@ void Ui::loadState() {
 void Ui::saveState() const {
     std::string text = "0=" + panels_[0].path + "\n1=" + panels_[1].path + "\na=" + std::to_string(active_) + "\nt=" +
                              std::to_string(turned_) + "\ns=" + std::to_string(everything_) + "\no=" + std::to_string(static_cast<int>(panels_[0].sort)) +
-                             std::to_string(static_cast<int>(panels_[1].sort)) + "\nv=" + std::to_string(static_cast<int>(view_)) + "\n";
+                             std::to_string(static_cast<int>(panels_[1].sort)) + "\nv=" + std::to_string(static_cast<int>(view_)) + "\nl=" +
+                             std::to_string(static_cast<int>(panels_[0].style)) + std::to_string(static_cast<int>(panels_[1].style)) + "\n";
     for (const std::string& f : favorites_) text += "f=" + f + "\n";
     std::string old;
     if (mk::readFile(STATE, old) && old == text) return;

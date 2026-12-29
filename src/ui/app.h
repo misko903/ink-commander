@@ -22,18 +22,33 @@ public:
     Ui();
     int onEvent(int type, int par1, int par2);
     void pollBooks() { bookStep(); }
+    void pollCovers() { coverStep(); }
     void pollTask();    // timer
     void cancelTask();  // the Cancel button of the progress window
 
 private:
+    enum class Style { List, Details, Pictures };  // stored by number
     struct Panel {
         std::string path;  // "" lists the storages, when there is a memory card
         std::vector<Entry> entries;
         std::set<std::string> marked;
         int page = 0;
         Sort sort = Sort::Name;
+        Style style = Style::List;
     };
     enum class View { Beside, Above, Single };  // stored by number
+    struct Grid {
+        int columns, lines, w, h;  // of the cells of a panel
+        int count() const { return columns * lines; }
+    };
+    struct Cover {
+        Picture* picture = nullptr;  // none: the file has no cover
+        int used = 0;
+    };
+    struct Waiting {
+        int index, row;
+        std::string name;
+    };
     enum class Screen { Panels, Trash, Found, Usage, Names };
     struct Renaming {
         std::string from, to;
@@ -72,6 +87,10 @@ private:
     void drawRow(int x, int w, int y, const RowView& row);
     void drawPager(int x, int w, int bottom, int page, int pages);  // bottom: end of the foot
     void drawHead(int x, int y, int w, Icon icon, const std::string& text, bool black);
+    void drawCell(int index, int row);
+    void drawDetails(const Area& a, const Panel& p, int row);
+    void drawTile(int index, const Area& a, int row);
+    void drawBox(int x, int y, int size, bool on);
     void drawPanelHead(int index);
     void drawPanelFoot(int index);
     void drawBorder();  // between the panels
@@ -88,6 +107,10 @@ private:
     Area area(int index) const;  // the panel with its head and foot; the only one has both heads in one line
     bool visible(int index) const { return view_ != View::Single || index == active_; }
     Area headArea(int index) const;
+    Grid grid(int index) const;
+    Area cell(int index, int row) const;
+    int rowAt(int index, int x, int y) const;  // -1: none
+    int perPage(int index) const { return grid(index).count(); }
     int panelAt(int x, int y) const;
     bool hasUp(const Panel& p) const;
     int rowCount(const Panel& p) const { return static_cast<int>(p.entries.size()) + (hasUp(p) ? 1 : 0); }
@@ -112,6 +135,9 @@ private:
     void openTrash();
     void sortMenu();
     void viewMenu();
+    void styleMenu();
+    std::string coverKey(const std::string& path, const Entry& e, int w, int h) const;
+    void coverStep();  // timer, loads one cover
     void search();
     void foundMenu(size_t i);
     void foundOpen(size_t i, bool inFolder);
@@ -176,6 +202,13 @@ private:
     bool authorFirst_ = true;
     std::vector<std::string> favorites_;
 
+    std::map<std::string, Cover> covers_;
+    std::vector<Waiting> waiting_;
+    int coverClock_ = 0, coversLoaded_ = 0;
+    std::set<int> coverPanels_;  // to be refreshed
+    std::time_t coverShown_ = 0;
+    bool hidden_ = false;
+
     bool menuOpen_ = false;
     std::string menuTitle_;
     std::vector<MenuItem> menu_;
@@ -183,7 +216,7 @@ private:
 
     std::vector<Button> bar_;
     int width_ = 0, height_ = 0, margin_ = 0, headH_ = 0, rowH_ = 0, footH_ = 0, barH_ = 0;
-    int perPage_ = 1, listPage_ = 1;  // rows of a panel and of a list over the whole screen
+    int listPage_ = 1;  // rows of a list over the whole screen
     int updates_ = 0;
     bool held_ = false;  // a long touch was handled, its end is not a tap
 

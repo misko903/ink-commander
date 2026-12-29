@@ -63,4 +63,39 @@ void drawIcon(Icon icon, int x, int y, int size, int color, int background) {
     if (b) DrawBitmap(x, y, b);
 }
 
+// Really an ibitmap of InkView, hidden so that the header does not need it.
+Picture* loadPicture(const char* path, bool book, int w, int h) {
+    ibitmap* b;
+    const size_t len = std::strlen(path);
+    if (book) b = GetBookCover(path, w, h);
+    else if (len > 4 && (path[len - 3] | 0x20) == 'p' && (path[len - 2] | 0x20) == 'n') b = LoadPNGStretch(path, w, h, 1, 0);
+    else b = LoadJPEG(path, w, h, 100, 100, 1);
+    if (b && (!b->width || !b->height)) {
+        std::free(b);
+        b = nullptr;
+    }
+    return reinterpret_cast<Picture*>(b);
+}
+
+void drawPicture(const Picture* picture, int x, int y, int w, int h) {
+    const ibitmap* b = reinterpret_cast<const ibitmap*>(picture);
+    int pw = b->width, ph = b->height;
+    if (pw > w || ph > h) {  // larger than asked for
+        if (pw * h > ph * w) {
+            ph = std::max(1, ph * w / pw);
+            pw = w;
+        } else {
+            pw = std::max(1, pw * h / ph);
+            ph = h;
+        }
+    }
+    x += (w - pw) / 2;
+    y += (h - ph) / 2;
+    if (pw == b->width && ph == b->height) DrawBitmap(x, y, b);
+    else StretchBitmap(x, y, pw, ph, b, 0);
+    DrawRect(x, y, pw, ph, DGRAY);
+}
+
+void freePicture(Picture* picture) { std::free(picture); }
+
 }  // namespace ic

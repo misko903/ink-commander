@@ -283,6 +283,11 @@ bool isBook(const std::string& name) {
     return false;
 }
 
+bool isPicture(const std::string& name) {
+    const std::string end = lower(extensionOf(name));
+    return end == ".jpg" || end == ".jpeg" || end == ".png";
+}
+
 long long freeSpace(const std::string& path) {
     struct statvfs s;
     return statvfs(path.c_str(), &s) == 0 ? static_cast<long long>(s.f_bavail) * static_cast<long long>(s.f_frsize) : -1;

@@ -57,6 +57,7 @@ std::string safeName(const std::string& text);   // without what the storage can
 std::string extensionOf(const std::string& name);  // ".epub", ".fb2.zip" or ""
 std::string freeName(const std::string& path);   // the path, or "name (2).epub" when it is taken
 bool isBook(const std::string& name);
+bool isPicture(const std::string& name);  // one that InkView can show
 long long freeSpace(const std::string& path);    // -1 when unknown
 
 class Files {

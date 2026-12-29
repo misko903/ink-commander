@@ -99,3 +99,7 @@
 {"reading_books", {"Reading the data of the books…", "Čítam údaje o knihách…", "Čtu údaje o knihách…", "Lese die Buchdaten…", "Odczytuję dane książek…", "Lecture des données des livres…", "Leyendo los datos de los libros…", "Leggo i dati dei libri…"}},
 {"unchanged", {"Unchanged: %d", "Bez zmeny: %d", "Beze změny: %d", "Unverändert: %d", "Bez zmian: %d", "Inchangés : %d", "Sin cambios: %d", "Invariati: %d"}},
 {"folder_plus", {"Folder", "Priečinok", "Složka", "Ordner", "Folder", "Dossier", "Carpeta", "Cartella"}},
+{"style", {"Show files as", "Usporiadanie súborov", "Uspořádání souborů", "Dateien anzeigen als", "Układ plików", "Présentation des fichiers", "Mostrar archivos como", "Mostra i file come"}},
+{"style_list", {"List", "Zoznam", "Seznam", "Liste", "Lista", "Liste", "Lista", "Elenco"}},
+{"style_details", {"Details", "Detaily", "Podrobnosti", "Details", "Szczegóły", "Détails", "Detalles", "Dettagli"}},
+{"style_pictures", {"Pictures and covers", "Obrázky a obálky", "Obrázky a obálky", "Bilder und Cover", "Obrazy i okładki", "Images et couvertures", "Imágenes y portadas", "Immagini e copertine"}},

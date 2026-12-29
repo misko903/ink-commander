@@ -1,4 +1,5 @@
 // The rest of InkView that the market needs and the stand-in does not have.
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -23,6 +24,22 @@ bookinfo* GetBookInfo(const char* path) {  // made up; no data for names that be
     b.author = author;
     return &b;
 }
+static ibitmap* madeUp(const char* path, int w, int h) {  // a gray picture with stripes, its shade comes from the name
+    unsigned sum = 0;
+    for (const char* c = path; *c; ++c) sum = sum * 31 + static_cast<unsigned char>(*c);
+    w = std::min(w, h * 2 / 3);
+    ibitmap* b = static_cast<ibitmap*>(std::malloc(sizeof(ibitmap) + static_cast<size_t>(w) * h));
+    b->width = b->scanline = static_cast<unsigned short>(w);
+    b->height = static_cast<unsigned short>(h);
+    b->depth = 8;
+    for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x)
+            b->data[y * w + x] = static_cast<unsigned char>(y / 12 % 4 == 1 && y < h / 2 && x > w / 6 && x < w * 5 / 6 ? 250 : 90 + sum % 130);
+    return b;
+}
+ibitmap* GetBookCover(const char* path, int w, int h) { return std::strstr(path, "Kniha ") ? nullptr : madeUp(path, w, h); }
+ibitmap* LoadJPEG(const char* path, int w, int h, int, int, int) { return madeUp(path, w, h); }
+ibitmap* LoadPNGStretch(const char* path, int w, int h, int, int) { return madeUp(path, w, h); }
 char* GetDeviceModel() { return const_cast<char*>(env("SIM_MODEL", "PB634")); }
 char* GetSoftwareVersion() { return const_cast<char*>(env("SIM_FIRMWARE", "U634.6.10.3425")); }
 int NetConnect(const char*) { return NET_OK; }
@@ -34,6 +51,10 @@ void OpenProgressbar(int, const char* title, const char* text, int, iv_dialoghan
 int UpdateProgressbar(const char* text, int percent) {
     std::printf("  %3d %% %s\n", percent, text);
     return 0;
+}
+void StretchBitmap(int x, int y, int w, int h, const ibitmap* b, int) {
+    for (int j = 0; j < h; ++j)
+        for (int i = 0; i < w; ++i) FillArea(x + i, y + j, 1, 1, b->data[j * b->height / h * b->scanline + i * b->width / w] * 0x010101);
 }
 void InvertAreaBW(int x, int y, int w, int h) { InvertArea(x, y, w, h); }
 void Dialog3(int icon, const char* title, const char* text, const char* b1, const char* b2, const char* b3,

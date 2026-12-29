@@ -8,6 +8,7 @@ A file manager with two panels for PocketBook readers, in the manner of Double C
 - Search by a part of the name in all folders, also without accents.
 - Favorite folders under the star, and a list of what takes up space.
 - Rename many files at once: “Author - Title” from the data of the books, or replace a part of the names. The new names are shown first.
+- Files as a list, with details in one line, or as pictures with the covers of books.
 - Each panel sorted by name, date, size or type.
 - Deleted and replaced files go to a trash and can be brought back.
 - A copy gets its name only when it is complete, so Cancel or an empty battery leaves no half of a book.

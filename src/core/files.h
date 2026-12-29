@@ -19,6 +19,13 @@ struct Progress {
     std::atomic<long long> now{0}, total{0};  // bytes
 };
 
+enum class Sort { Name, Newest, Oldest, Largest, Type };  // stored by number, add new ones at the end
+
+struct Found {
+    std::string dir;  // where the entry is
+    Entry entry;
+};
+
 enum class Conflict { Replace, KeepBoth, Skip };
 
 // err is the key of a text in i18n, "" when all went well; name is the item it happened with.
@@ -42,6 +49,8 @@ bool isInside(const std::string& path, const std::string& dir);  // dir itself c
 bool exists(const std::string& path);
 bool isFolder(const std::string& path);
 bool lessName(const std::string& a, const std::string& b);  // "Kniha 2" before "Kniha 10", "Čapek" next to "Capek"
+void sortEntries(std::vector<Entry>& entries, Sort by);  // folders first; the same ones by name
+bool matches(const std::string& name, const std::string& words);  // all of them, "capek" finds "Čapek"
 std::string validName(const std::string& name);  // "" or the key of the reason why the storage cannot take it
 std::string freeName(const std::string& path);   // the path, or "name (2).epub" when it is taken
 bool isBook(const std::string& name);
@@ -57,6 +66,9 @@ public:
     // Folders first. everything: also hidden ones and those of the system.
     std::vector<Entry> list(const std::string& dir, bool everything, bool& ok) const;
     int count(const std::string& dir, bool everything) const;
+
+    // Looks through all storages except for the trash. At most limit entries, more: there would be others.
+    std::vector<Found> find(const std::string& words, bool everything, size_t limit, bool& more, const Progress& progress) const;
 
     bool canChange(const std::string& path) const;   // may be moved, renamed or deleted
     bool canWriteTo(const std::string& dir) const;   // may get new files
@@ -76,6 +88,8 @@ public:
     void cleanUp();  // removes what a copy interrupted by an empty battery left behind
 
 private:
+    void findIn(const std::string& root, const std::string& dir, const std::string& words, bool everything, size_t limit,
+                int depth, std::vector<Found>& out, const Progress& progress) const;
     std::string trashOf(const std::string& root) const;
     bool trashOne(const std::string& path, std::string& id);
     bool restoreOne(const std::string& root, const std::string& id, const std::string& to);

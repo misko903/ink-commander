@@ -46,6 +46,55 @@ TEST(sorting) {
     CHECK(!lessName("Ab", "Ab"));
 }
 
+TEST(sorting_by) {
+    std::vector<Entry> v(4);
+    v[0].name = "b.pdf"; v[0].size = 5; v[0].mtime = 30;
+    v[1].name = "a.epub"; v[1].size = 9; v[1].mtime = 10;
+    v[2].name = "c.EPUB"; v[2].size = 5; v[2].mtime = 20;
+    v[3].name = "z"; v[3].dir = true;
+    auto order = [&v](Sort by) {
+        sortEntries(v, by);
+        std::string s;
+        for (const Entry& e : v) s += e.name[0];
+        return s;
+    };
+    CHECK_EQ(order(Sort::Name), "zabc");
+    CHECK_EQ(order(Sort::Newest), "zbca");
+    CHECK_EQ(order(Sort::Oldest), "zacb");
+    CHECK_EQ(order(Sort::Largest), "zabc");
+    CHECK_EQ(order(Sort::Type), "zacb");
+}
+
+TEST(matching) {
+    CHECK(matches("Karel Čapek - Krakatit.epub", "krakatit capek"));
+    CHECK(matches("Karel C\xcc\x8c" "apek.epub", "čapek"));  // the accent on its own
+    CHECK(!matches("Karel Čapek.epub", "capek matka"));
+    CHECK(!matches("Duna.epub", "  "));
+    CHECK(!matches("Duna.epub", ""));
+}
+
+TEST(finding) {
+    Box b;
+    bool more = true;
+    Progress p;
+    std::vector<Found> f = b.files.find("SOL", false, 10, more, p);
+    CHECK_EQ(f.size(), size_t(1));
+    CHECK_EQ(f[0].dir, b.at("Knihy/Lem"));
+    CHECK_EQ(f[0].entry.name, "Solaris.epub");
+    CHECK_EQ(f[0].entry.size, 7LL);
+    CHECK(!more);
+    f = b.files.find("lem", false, 10, more, p);
+    CHECK(f.size() == 1 && f[0].entry.dir);
+    CHECK(b.files.find("hra", false, 10, more, p).empty());  // the system is hidden
+    CHECK_EQ(b.files.find("hra", true, 10, more, p).size(), size_t(1));
+    CHECK_EQ(b.files.find("epub", false, 2, more, p).size(), size_t(2));
+    CHECK(more);
+    CHECK(b.files.toTrash({"Duna.epub"}, b.at("Knihy")).ok());
+    CHECK(b.files.find("duna", true, 10, more, p).empty());  // nor in the trash
+    p.cancel = true;
+    CHECK(b.files.find("hobit", false, 10, more, p).empty());
+}
+
 TEST(names) {
     CHECK_EQ(validName("Tichý Don 1.epub"), "");
     CHECK_EQ(validName(""), "err_name_empty");

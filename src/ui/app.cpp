@@ -30,6 +30,8 @@ const std::string LOG = CONFIG + "/log.txt";
 const char* const TITLE = "Ink Commander";
 const long MAX_LOG = 256 * 1024;
 const int CIRCLE = 0xbbbbbb;    // behind the icon of a button
+const size_t MAX_FOUND = 500;
+const int CHOSEN = 2;           // MenuItem::toggle
 const int FULL_EVERY = 12;      // partial updates leave shadows on electronic ink
 
 Ui* ui = nullptr;
@@ -265,6 +267,8 @@ void Ui::draw(bool full) {
     ClearScreen();
     if (inTrash_) {
         drawTrash();
+    } else if (inSearch_) {
+        drawFound();
     } else {
         for (int i : {0, 1}) drawPanel(i);
         FillArea(width_ / 2 - 1, 0, 3, height_ - barH_, BLACK);
@@ -424,6 +428,8 @@ void Ui::drawBar() {
                 {Icon::Trash, "erase", when(!trashMarked_.empty(), [this] { trashAction(true, false); })},
                 {Icon::Trash, "empty_trash", when(!trash_.empty(), [this] { trashAction(true, true); })},
                 {Icon::Back, "back", [this] { back(); }}};
+    } else if (inSearch_) {
+        bar_ = {{Icon::Search, "search_new", [this] { search(); }}, {Icon::Back, "back", [this] { back(); }}};
     } else {
         const Panel &p = panels_[active_], &other = panels_[1 - active_];
         const bool some = !p.marked.empty();
@@ -436,6 +442,7 @@ void Ui::drawBar() {
                 {Icon::Rename, "rename", when(can && p.marked.size() == 1, [this] { rename(*panels_[active_].marked.begin()); })},
                 {Icon::Trash, "delete", when(can, [this] { removeMarked(); })},
                 {Icon::NewFolder, "new_folder", when(files_.canWriteTo(p.path), [this] { newFolder(); })},
+                {Icon::Search, "search", [this] { search(); }},
                 {Icon::More, "more", [this] { moreMenu(); }}};
     }
     const int y = height_ - barH_, n = static_cast<int>(bar_.size());
@@ -473,6 +480,29 @@ void Ui::drawTrash() {
     drawPager(width_ / 2, width_ - width_ / 2, trashPage_, n);
 }
 
+void Ui::drawFound() {
+    const int count = static_cast<int>(found_.size()), n = pages(count);
+    foundPage_ = std::max(0, std::min(foundPage_, n - 1));
+    drawHead(0, width_, Icon::Back, Tf("found", words_.c_str()), false);
+    for (int i = 0; i < perPage_ && foundPage_ * perPage_ + i < count; ++i) {
+        const Found& f = found_[foundPage_ * perPage_ + i];
+        const Entry& e = f.entry;
+        drawRow(0, width_, headH_ + i * rowH_, {e.dir ? Icon::Folder : isBook(e.name) ? Icon::Book : Icon::File, e.name,
+                                                (e.dir ? "" : sizeText(e.size) + " · ") + title(f.dir), -1});
+    }
+    if (!count) {
+        SetFont(rowFont, DGRAY);
+        DrawTextRect(0, headH_ + rowH_, width_, rowH_, T("nothing_found"), ALIGN_CENTER | VALIGN_MIDDLE);
+    }
+    const int y = height_ - barH_ - footH_;
+    FillArea(0, y, width_, 3, BLACK);
+    SetFont(subFont, BLACK);
+    std::string text = Tf("items", count);
+    if (foundMore_) text += "+";
+    DrawTextRect(margin_, y + 3, width_ / 2, footH_ - 3, text.c_str(), ALIGN_LEFT | VALIGN_MIDDLE);
+    drawPager(width_ / 2, width_ - width_ / 2, foundPage_, n);
+}
+
 void Ui::openMenu(const std::string& name, std::vector<MenuItem> items) {
     menuTitle_ = name;
     menu_ = std::move(items);
@@ -496,7 +526,8 @@ void Ui::drawMenu() {
         DrawTextRect(menuX_ + margin_ * 2, y, menuW_ - margin_ * 4 - (menu_[i].toggle >= 0 ? size : 0), rowH_, menu_[i].text.c_str(),
                      ALIGN_LEFT | VALIGN_MIDDLE | DOTS);
         if (menu_[i].toggle >= 0)
-            drawIcon(menu_[i].toggle ? Icon::On : Icon::Off, menuX_ + menuW_ - margin_ * 2 - size, y + (rowH_ - size) / 2, size, BLACK);
+            drawIcon(menu_[i].toggle == CHOSEN ? Icon::Tick : menu_[i].toggle ? Icon::On : Icon::Off, menuX_ + menuW_ - margin_ * 2 - size,
+                     y + (rowH_ - size) / 2, size, BLACK);
         if (i + 1 < menu_.size()) FillArea(menuX_ + margin_, y + rowH_ - 1, menuW_ - 2 * margin_, 1, LGRAY);
     }
 }
@@ -514,6 +545,7 @@ void Ui::load(Panel& p) {
             if (ok || p.path == files_.rootOf(p.path)) break;
             p.path = parentOf(p.path);
         }
+        if (p.sort != Sort::Name) sortEntries(p.entries, p.sort);
     } else if (files_.roots().size() > 1) {
         for (const std::string& r : files_.roots()) {
             Entry e;
@@ -535,11 +567,13 @@ void Ui::loadAll() {
     counts_.clear();
     for (Panel& p : panels_) load(p);
     if (inTrash_) trash_ = files_.trash();
+    if (inSearch_)
+        found_.erase(std::remove_if(found_.begin(), found_.end(), [](const Found& f) { return !exists(joinPath(f.dir, f.entry.name)); }),
+                     found_.end());
 }
 
-void Ui::go(int index, const std::string& path, const std::string& show) {
+void Ui::place(int index, const std::string& path, const std::string& show) {
     Panel& p = panels_[index];
-    const bool switched = active_ != index;
     active_ = index;
     p.path = path;
     p.marked.clear();
@@ -547,6 +581,11 @@ void Ui::go(int index, const std::string& path, const std::string& show) {
     load(p);
     for (int i = 0; i < static_cast<int>(p.entries.size()); ++i)
         if (p.entries[i].name == show) p.page = (i + (hasUp(p) ? 1 : 0)) / perPage_;
+}
+
+void Ui::go(int index, const std::string& path, const std::string& show) {
+    const bool switched = active_ != index;
+    place(index, path, show);
     drawPanel(index);
     if (switched) drawPanel(1 - index);
     FillArea(width_ / 2 - 1, 0, 3, height_ - barH_, BLACK);
@@ -581,10 +620,11 @@ void Ui::flip(int index, int step) {
     refresh(panelX(index), headH_, panelW(index), height_ - barH_ - headH_);
 }
 
-void Ui::flipTrash(int step) {
-    const int next = trashPage_ + step;
-    if (next < 0 || next >= pages(static_cast<int>(trash_.size()))) return;
-    trashPage_ = next;
+void Ui::flipList(int step) {
+    int& page = inTrash_ ? trashPage_ : foundPage_;
+    const int next = page + step;
+    if (next < 0 || next >= pages(static_cast<int>(inTrash_ ? trash_.size() : found_.size()))) return;
+    page = next;
     draw(false);
 }
 
@@ -637,14 +677,15 @@ void Ui::tap(int x, int y) {
     }
     const bool foot = y >= height_ - barH_ - footH_;
     const int line = (y - headH_) / rowH_;
-    if (inTrash_) {
+    if (inList()) {
         if (y < headH_) {
             if (x < width_ / 3) back();
         } else if (foot) {
-            if (x >= width_ * 7 / 10) flipTrash(x < width_ * 17 / 20 ? -1 : 1);
+            if (x >= width_ * 7 / 10) flipList(x < width_ * 17 / 20 ? -1 : 1);
         } else {
-            const size_t i = static_cast<size_t>(trashPage_ * perPage_ + line);
-            if (line >= perPage_ || i >= trash_.size()) return;
+            const size_t i = static_cast<size_t>((inTrash_ ? trashPage_ : foundPage_) * perPage_ + line);
+            if (line >= perPage_ || i >= (inTrash_ ? trash_.size() : found_.size())) return;
+            if (inSearch_) return foundMenu(i);
             const std::string id = trash_[i].root + trash_[i].id;
             if (!trashMarked_.erase(id)) trashMarked_.insert(id);
             draw(false);
@@ -671,7 +712,7 @@ void Ui::tap(int x, int y) {
 }
 
 void Ui::longTap(int x, int y) {
-    if (menuOpen_ || inTrash_ || y < headH_ || y >= height_ - barH_ - footH_) return;
+    if (menuOpen_ || inList() || y < headH_ || y >= height_ - barH_ - footH_) return;
     const int index = x > width_ / 2 ? 1 : 0;
     const Panel& p = panels_[index];
     const int line = (y - headH_) / rowH_, row = p.page * perPage_ + line;
@@ -685,6 +726,9 @@ void Ui::back() {
     else if (inTrash_) {
         inTrash_ = false;
         loadAll();
+    } else if (inSearch_) {
+        inSearch_ = false;
+        found_.clear();
     } else if (hasUp(panels_[active_])) {
         return goUp(active_);
     } else {
@@ -699,8 +743,8 @@ void Ui::key(int code) {
     if (code == IV_KEY_HOME) return CloseApp();
     if (code == IV_KEY_BACK) return back();
     if (menuOpen_) return;
-    if (code == IV_KEY_MENU && !inTrash_) return moreMenu();
-    if (prev || next) inTrash_ ? flipTrash(next ? 1 : -1) : flip(active_, next ? 1 : -1);
+    if (code == IV_KEY_MENU && !inList()) return moreMenu();
+    if (prev || next) inList() ? flipList(next ? 1 : -1) : flip(active_, next ? 1 : -1);
 }
 
 void Ui::entryMenu(int index, int row) {
@@ -741,6 +785,7 @@ void Ui::moreMenu() {
                 for (const Entry& e : p.entries) p.marked.insert(e.name);
             draw(false);
         }, -1},
+        {T("sort"), [this] { sortMenu(); }, -1},
         {T("trash"), [this] { openTrash(); }, -1},
         {T("turn"), [this] {
             turned_ = !turned_;
@@ -768,6 +813,82 @@ void Ui::openTrash() {
     trashMarked_.clear();
     trashPage_ = 0;
     trash_ = files_.trash();
+    draw(false);
+}
+
+void Ui::sortMenu() {
+    static const std::pair<const char*, Sort> WAYS[] = {{"sort_name", Sort::Name}, {"sort_newest", Sort::Newest},
+        {"sort_oldest", Sort::Oldest}, {"sort_largest", Sort::Largest}, {"sort_type", Sort::Type}};
+    std::vector<MenuItem> items;
+    for (const auto& way : WAYS) {
+        const Sort by = way.second;
+        items.push_back({T(way.first), [this, by] {
+            Panel& p = panels_[active_];
+            p.sort = by;
+            p.page = 0;
+            load(p);
+            saveState();
+            draw(false);
+        }, panels_[active_].sort == by ? CHOSEN : -1});
+    }
+    openMenu(T("sort"), items);
+}
+
+void Ui::search() {
+    askWords("search_words", "", [this](const std::string& words) {
+        auto found = std::make_shared<std::vector<Found>>();
+        auto more = std::make_shared<bool>(false);
+        const bool everything = everything_;
+        run("searching", [this, words, everything, found, more](Progress& p) {
+            *found = files_.find(words, everything, MAX_FOUND, *more, p);
+            Result r;
+            r.done = static_cast<int>(found->size());
+            if (p.cancel.load()) r.err = "cancelled";
+            return r;
+        }, [this, words, found, more](const Result& r) {
+            if (r.ok()) {
+                found_ = *found;
+                foundMore_ = *more;
+                words_ = words;
+                foundPage_ = 0;
+                inSearch_ = true;
+            }
+            draw();
+        });
+    });
+}
+
+void Ui::foundMenu(size_t i) {
+    const Found f = found_[i];
+    std::vector<MenuItem> items;
+    if (f.entry.dir || isBook(f.entry.name)) items.push_back({T("open"), [this, i] { foundOpen(i, false); }, -1});
+    items.push_back({T("show_in_folder"), [this, i] { foundOpen(i, true); }, -1});
+    items.push_back({T("properties"), [this, f] {
+        draw(false);
+        properties(joinPath(f.dir, f.entry.name), f.entry);
+    }, -1});
+    openMenu(f.entry.name, items);
+}
+
+void Ui::foundOpen(size_t i, bool inFolder) {
+    const Found f = found_[i];
+    const std::string path = joinPath(f.dir, f.entry.name);
+    if (!inFolder && !f.entry.dir) {  // the results are here again after the book
+        draw(false);
+        appLog("open a book");
+        saveState();
+        OpenBook(path.c_str(), "", 0);
+        return;
+    }
+    inSearch_ = false;
+    found_.clear();
+    if (inFolder) {
+        place(active_, f.dir, f.entry.name);
+        for (const Entry& e : panels_[active_].entries)  // marked, so that it is seen and ready to be copied
+            if (e.name == f.entry.name) panels_[active_].marked.insert(e.name);
+    } else {
+        place(active_, path, "");
+    }
     draw(false);
 }
 
@@ -818,7 +939,7 @@ void Ui::removeMarked() {
     });
 }
 
-void Ui::askName(const std::string& name, std::function<void(const std::string&)> done) {
+void Ui::askWords(const char* title, const std::string& name, std::function<void(const std::string&)> done) {
     std::snprintf(typed, sizeof typed, "%s", name.c_str());
     typedDone = [this, done](const std::string& text) {
         held_ = false;
@@ -826,8 +947,10 @@ void Ui::askName(const std::string& name, std::function<void(const std::string&)
         size_t a = text.find_first_not_of(' '), b = text.find_last_not_of(' ');
         if (a != std::string::npos) done(text.substr(a, b - a + 1));
     };
-    OpenKeyboard(T("new_name"), typed, sizeof typed - 1, KBD_NORMAL, typedTrampoline);
+    OpenKeyboard(T(title), typed, sizeof typed - 1, KBD_NORMAL, typedTrampoline);
 }
+
+void Ui::askName(const std::string& name, std::function<void(const std::string&)> done) { askWords("new_name", name, std::move(done)); }
 
 void Ui::rename(const std::string& name) {
     askName(name, [this, name](const std::string& wanted) {
@@ -954,12 +1077,16 @@ void Ui::loadState() {
         if (line == "a=1") active_ = 1;
         if (line == "t=1") turned_ = true;
         if (line == "s=1") everything_ = true;
+        if (line.compare(0, 2, "o=") == 0)
+            for (size_t i = 0; i < 2 && i < value.size(); ++i)
+                if (value[i] >= '0' && value[i] <= '0' + static_cast<int>(Sort::Type)) panels_[i].sort = static_cast<Sort>(value[i] - '0');
     }
 }
 
 void Ui::saveState() const {
     const std::string text = "0=" + panels_[0].path + "\n1=" + panels_[1].path + "\na=" + std::to_string(active_) + "\nt=" +
-                             std::to_string(turned_) + "\ns=" + std::to_string(everything_) + "\n";
+                             std::to_string(turned_) + "\ns=" + std::to_string(everything_) + "\no=" + std::to_string(static_cast<int>(panels_[0].sort)) +
+                             std::to_string(static_cast<int>(panels_[1].sort)) + "\n";
     std::string old;
     if (mk::readFile(STATE, old) && old == text) return;
     mk::makeDirs(CONFIG);

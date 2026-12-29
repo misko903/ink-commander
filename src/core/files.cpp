@@ -48,6 +48,10 @@ std::string folded(const std::string& s) {
                 continue;
             }
         }
+        if ((c == 0xcc || (c == 0xcd && i + 1 < s.size() && static_cast<unsigned char>(s[i + 1]) < 0xb0)) && i + 1 < s.size()) {
+            ++i;  // an accent written on its own, as a Mac does
+            continue;
+        }
         out += c >= 'A' && c <= 'Z' ? static_cast<char>(c + 32) : static_cast<char>(c);
     }
     return out;
@@ -193,6 +197,36 @@ bool lessName(const std::string& a, const std::string& b) {
     return a < b;
 }
 
+void sortEntries(std::vector<Entry>& entries, Sort by) {
+    auto type = [](const Entry& e) {
+        const size_t dot = e.name.find_last_of('.');
+        return e.dir || dot == std::string::npos || dot == 0 ? std::string() : lower(e.name.substr(dot));
+    };
+    std::sort(entries.begin(), entries.end(), [by, type](const Entry& a, const Entry& b) {
+        if (a.dir != b.dir) return a.dir;
+        if (by == Sort::Newest && a.mtime != b.mtime) return a.mtime > b.mtime;
+        if (by == Sort::Oldest && a.mtime != b.mtime) return a.mtime < b.mtime;
+        if (by == Sort::Largest && a.size != b.size) return a.size > b.size;
+        if (by == Sort::Type) {
+            const int c = type(a).compare(type(b));
+            if (c) return c < 0;
+        }
+        return lessName(a.name, b.name);
+    });
+}
+
+bool matches(const std::string& name, const std::string& words) {
+    const std::string in = folded(name), all = folded(words);
+    bool any = false;
+    for (size_t i = 0; (i = all.find_first_not_of(' ', i)) != std::string::npos;) {
+        const size_t end = std::min(all.find(' ', i), all.size());
+        if (in.find(all.substr(i, end - i)) == std::string::npos) return false;
+        any = true;
+        i = end;
+    }
+    return any;
+}
+
 std::string validName(const std::string& name) {
     if (name.empty() || name == "." || name == "..") return "err_name_empty";
     for (const char c : name)
@@ -267,7 +301,52 @@ std::vector<Entry> Files::list(const std::string& dir, bool everything, bool& ok
         out.push_back(x);
     }
     closedir(d);
-    std::sort(out.begin(), out.end(), [](const Entry& a, const Entry& b) { return a.dir != b.dir ? a.dir : lessName(a.name, b.name); });
+    sortEntries(out, Sort::Name);
+    return out;
+}
+
+void Files::findIn(const std::string& root, const std::string& dir, const std::string& words, bool everything, size_t limit,
+                   int depth, std::vector<Found>& out, const Progress& progress) const {
+    DIR* d = opendir(dir.c_str());
+    if (!d) return;
+    std::vector<std::string> folders;  // entered after this one is closed
+    while (dirent* e = readdir(d)) {
+        const std::string name = e->d_name;
+        if (progress.cancel.load() || out.size() > limit) break;
+        if (name == "." || name == ".." || name == PART || (!everything && !shown(root, dir, name))) continue;
+        const std::string path = joinPath(dir, name);
+        const bool hit = matches(name, words);
+        struct stat st;
+        if (hit || e->d_type == DT_UNKNOWN) {  // the others are not worth the time
+            if (lstat(path.c_str(), &st) != 0 || !(S_ISDIR(st.st_mode) || S_ISREG(st.st_mode))) continue;
+        } else {
+            st.st_mode = e->d_type == DT_DIR ? S_IFDIR : S_IFREG;
+        }
+        const bool folder = S_ISDIR(st.st_mode);
+        if (folder && lower(path) == lower(trashOf(root))) continue;
+        if (folder && depth < 40) folders.push_back(path);
+        if (!hit) continue;
+        Found f;
+        f.dir = dir;
+        f.entry.name = name;
+        f.entry.dir = folder;
+        f.entry.size = folder ? 0 : static_cast<long long>(st.st_size);
+        f.entry.mtime = st.st_mtime;
+        out.push_back(f);
+    }
+    closedir(d);
+    for (const std::string& f : folders) findIn(root, f, words, everything, limit, depth + 1, out, progress);
+}
+
+std::vector<Found> Files::find(const std::string& words, bool everything, size_t limit, bool& more, const Progress& progress) const {
+    std::vector<Found> out;
+    for (const std::string& r : roots_) findIn(r, r, words, everything, limit, 0, out, progress);
+    more = out.size() > limit;
+    if (more) out.resize(limit);
+    std::sort(out.begin(), out.end(), [](const Found& a, const Found& b) {
+        if (a.entry.dir != b.entry.dir) return a.entry.dir;
+        return a.entry.name != b.entry.name ? lessName(a.entry.name, b.entry.name) : a.dir < b.dir;
+    });
     return out;
 }
 

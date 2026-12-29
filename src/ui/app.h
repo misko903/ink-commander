@@ -30,6 +30,7 @@ private:
         std::vector<Entry> entries;
         std::set<std::string> marked;
         int page = 0;
+        Sort sort = Sort::Name;
     };
     struct RowView {
         Icon icon;
@@ -44,7 +45,7 @@ private:
     struct MenuItem {
         std::string text;
         std::function<void()> action;
-        int toggle;  // -1: not a switch
+        int toggle;  // -1: not a switch, 0 and 1: off and on, CHOSEN: a tick
     };
     struct Task {
         Progress progress;
@@ -62,6 +63,7 @@ private:
     void drawPanelFoot(int index);
     void drawBar();
     void drawTrash();
+    void drawFound();
     void drawMenu();
     void refresh(int x, int y, int w, int h);  // a part of the screen, now and then all of it
 
@@ -76,17 +78,23 @@ private:
 
     void load(Panel& p);  // the entries again, marks of what is still there stay
     void loadAll();
+    void place(int index, const std::string& path, const std::string& show);  // go without the drawing
     void go(int index, const std::string& path, const std::string& show = "");  // show: the entry to turn to
     void goUp(int index);
     void activate(int index);
     void flip(int index, int step);
-    void flipTrash(int step);
+    void flipList(int step);  // the trash or what was found
     void toggle(int index, int row);
     void openEntry(int index, int row);
     void openMenu(const std::string& title, std::vector<MenuItem> items);
     void entryMenu(int index, int row);
     void moreMenu();
     void openTrash();
+    void sortMenu();
+    void search();
+    void foundMenu(size_t i);
+    void foundOpen(size_t i, bool inFolder);
+    bool inList() const { return inTrash_ || inSearch_; }  // over the whole screen instead of the panels
 
     void tap(int x, int y);
     void longTap(int x, int y);
@@ -97,6 +105,7 @@ private:
     void transfer(bool move);
     void startTransfer(bool move, std::vector<std::string> names, Conflict conflict);
     void removeMarked();
+    void askWords(const char* title, const std::string& text, std::function<void(const std::string&)> done);
     void askName(const std::string& name, std::function<void(const std::string&)> done);
     void rename(const std::string& name);
     void newFolder();
@@ -119,6 +128,11 @@ private:
     std::vector<Trashed> trash_;
     std::set<std::string> trashMarked_;
     int trashPage_ = 0;
+
+    bool inSearch_ = false, foundMore_ = false;
+    std::string words_;
+    std::vector<Found> found_;
+    int foundPage_ = 0;
 
     bool menuOpen_ = false;
     std::string menuTitle_;

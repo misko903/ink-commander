@@ -12,6 +12,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <set>
 
 #include "fsutil.h"
 
@@ -236,6 +237,30 @@ std::string validName(const std::string& name) {
     return "";
 }
 
+std::string safeName(const std::string& text) {
+    std::string out;
+    for (size_t i = 0; i < text.size(); ++i) {
+        char c = text[i];
+        if (c == ':' && i + 1 < text.size() && text[i + 1] == ' ') out += ' ';  // "Dune: Messiah" becomes "Dune - Messiah"
+        if (c == ':' || c == '/' || c == '\\' || c == '|') c = '-';
+        if (c == '"') c = '\'';
+        if (static_cast<unsigned char>(c) < 32) c = ' ';
+        if (std::strchr("*?<>", c) || (c == ' ' && (out.empty() || out.back() == ' '))) continue;
+        out += c;
+    }
+    size_t n = std::min<size_t>(out.size(), 180);
+    while (n < out.size() && n > 0 && (static_cast<unsigned char>(out[n]) & 0xc0) == 0x80) --n;  // not in the middle of a letter
+    while (n > 0 && (out[n - 1] == ' ' || out[n - 1] == '.')) --n;
+    return out.substr(0, n);
+}
+
+std::string extensionOf(const std::string& name) {
+    const std::string n = lower(name);
+    if (n.size() > 8 && n.compare(n.size() - 8, 8, ".fb2.zip") == 0) return name.substr(name.size() - 8);
+    const size_t dot = name.find_last_of('.');
+    return dot == std::string::npos || dot == 0 || name.size() - dot > 6 || name.find(' ', dot) != std::string::npos ? "" : name.substr(dot);
+}
+
 std::string freeName(const std::string& path) {
     if (!exists(path)) return path;
     const std::string dir = parentOf(path), name = baseName(path);
@@ -397,6 +422,25 @@ long long Files::measure(const std::string& path, int& files, const Progress& pr
     return sum;
 }
 
+long long Files::folderSizes(const std::string& dir, std::map<std::string, long long>& sizes, const Progress& progress) const {
+    long long sum = 0;
+    std::vector<std::string> folders;
+    if (DIR* d = opendir(dir.c_str())) {
+        while (dirent* e = readdir(d)) {
+            struct stat st;
+            const std::string path = joinPath(dir, e->d_name);
+            if (progress.cancel.load()) break;
+            if (!std::strcmp(e->d_name, ".") || !std::strcmp(e->d_name, "..") || lstat(path.c_str(), &st) != 0) continue;
+            if (S_ISDIR(st.st_mode)) folders.push_back(path);
+            else if (S_ISREG(st.st_mode)) sum += static_cast<long long>(st.st_size);
+        }
+        closedir(d);
+    }
+    for (const std::string& f : folders) sum += folderSizes(f, sizes, progress);
+    sizes[dir] = sum;
+    return sum;
+}
+
 std::string Files::transferOne(const std::string& src, std::string dst, bool move, Conflict conflict, bool& skipped,
                                Progress& progress) {
     const std::string dir = parentOf(dst);
@@ -515,6 +559,26 @@ Result Files::rename(const std::string& dir, const std::string& from, const std:
     if (r.ok()) r.done = 1;
     sync();
     return r;
+}
+
+std::vector<std::string> Files::planNames(const std::string& dir, const std::vector<std::string>& names,
+                                          const std::vector<std::string>& wanted) const {
+    std::vector<std::string> out;
+    std::set<std::string> used;
+    for (size_t i = 0; i < names.size(); ++i) {
+        std::string to = wanted[i];
+        if (to == names[i] || !validName(to).empty()) to = "";
+        const std::string end = extensionOf(to), stem = to.substr(0, to.size() - end.size());
+        for (int n = 2; !to.empty(); ++n) {
+            const std::string path = joinPath(dir, to);
+            if (!used.count(lower(to)) && (!exists(path) || sameFile(path, joinPath(dir, names[i])))) break;
+            to = stem + " (" + std::to_string(n) + ")" + end;
+            if (to == names[i]) to = "";  // it has got its number before
+        }
+        if (!to.empty()) used.insert(lower(to));
+        out.push_back(to);
+    }
+    return out;
 }
 
 Result Files::makeFolder(const std::string& dir, const std::string& name) {

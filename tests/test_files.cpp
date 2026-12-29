@@ -95,6 +95,42 @@ TEST(finding) {
     CHECK(b.files.find("hobit", false, 10, more, p).empty());
 }
 
+TEST(safe_names) {
+    CHECK_EQ(safeName("Duna: Mesiáš"), "Duna - Mesiáš");
+    CHECK_EQ(safeName("  Kto   je?  \"X\" a/b..."), "Kto je 'X' a-b");
+    CHECK_EQ(safeName(" ?. "), "");
+    CHECK_EQ(validName(safeName(std::string(120, 'a') + std::string("áááááááááááááááááááááááááááááááááááááááááááááááááááááááááááááááááááá"))), "");
+    CHECK_EQ(extensionOf("a.b.EPUB"), ".EPUB");
+    CHECK_EQ(extensionOf("a.fb2.zip"), ".fb2.zip");
+    CHECK_EQ(extensionOf("Dr. Who"), "");
+    CHECK_EQ(extensionOf(".x"), "");
+}
+
+TEST(planned_names) {
+    Box b;
+    b.put("K/a.epub", "1");
+    b.put("K/b.epub", "2");
+    b.put("K/c.epub", "3");
+    b.put("K/X.epub", "4");
+    typedef std::vector<std::string> V;
+    CHECK(b.files.planNames(b.at("K"), {"a.epub", "b.epub", "c.epub"}, {"X.epub", "X.epub", "c.epub"}) == (V{"X (2).epub", "X (3).epub", ""}));
+    CHECK(b.files.planNames(b.at("K"), {"a.epub", "b.epub"}, {"A.epub", ""}) == (V{"A.epub", ""}));
+    const V to = b.files.planNames(b.at("K"), {"a.epub", "b.epub"}, {"b.epub", "a.epub"});  // the names are still taken
+    CHECK(to == (V{"b (2).epub", "a (2).epub"}));
+    CHECK(b.files.rename(b.at("K"), "a.epub", to[0]).ok());
+    CHECK_EQ(b.get("K/b (2).epub"), "1");
+    CHECK_EQ(b.get("K/b.epub"), "2");
+}
+
+TEST(sizes_of_folders) {
+    Box b;
+    std::map<std::string, long long> s;
+    Progress p;
+    CHECK_EQ(b.files.folderSizes(b.root, s, p), 4LL + 7 + 5 + 3 + 3);
+    CHECK_EQ(s[b.at("Knihy")], 11LL);
+    CHECK_EQ(s[b.at("Knihy/Lem")], 7LL);
+}
+
 TEST(names) {
     CHECK_EQ(validName("Tichý Don 1.epub"), "");
     CHECK_EQ(validName(""), "err_name_empty");

@@ -1,6 +1,7 @@
 // The rest of InkView that the market needs and the stand-in does not have.
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 
 #include "inkview.h"
 
@@ -12,6 +13,16 @@ const char* env(const char* name, const char* fallback) {
 }  // namespace
 
 extern "C" {
+bookinfo* GetBookInfo(const char* path) {  // made up; no data for names that begin with "Kniha"
+    static bookinfo b;
+    static char name[256], author[] = "Lem, Stanis\u0142aw";
+    const char* slash = std::strrchr(path, '/');
+    std::snprintf(name, sizeof name, "%s", slash ? slash + 1 : path);
+    if (char* dot = std::strrchr(name, '.')) *dot = 0;
+    b.title = std::strncmp(name, "Kniha", 5) ? name : nullptr;
+    b.author = author;
+    return &b;
+}
 char* GetDeviceModel() { return const_cast<char*>(env("SIM_MODEL", "PB634")); }
 char* GetSoftwareVersion() { return const_cast<char*>(env("SIM_FIRMWARE", "U634.6.10.3425")); }
 int NetConnect(const char*) { return NET_OK; }

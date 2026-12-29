@@ -2,6 +2,7 @@
 #pragma once
 #include <atomic>
 #include <ctime>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -52,6 +53,8 @@ bool lessName(const std::string& a, const std::string& b);  // "Kniha 2" before 
 void sortEntries(std::vector<Entry>& entries, Sort by);  // folders first; the same ones by name
 bool matches(const std::string& name, const std::string& words);  // all of them, "capek" finds "Čapek"
 std::string validName(const std::string& name);  // "" or the key of the reason why the storage cannot take it
+std::string safeName(const std::string& text);   // without what the storage cannot take, may be empty
+std::string extensionOf(const std::string& name);  // ".epub", ".fb2.zip" or ""
 std::string freeName(const std::string& path);   // the path, or "name (2).epub" when it is taken
 bool isBook(const std::string& name);
 long long freeSpace(const std::string& path);    // -1 when unknown
@@ -77,8 +80,14 @@ public:
     Result transfer(const std::vector<std::string>& names, const std::string& from, const std::string& to, bool move,
                     Conflict conflict, Progress& progress);
     Result rename(const std::string& dir, const std::string& from, const std::string& to);
+    // The names the entries can really get, in the same order: a taken one gets a number, "" is for no change.
+    std::vector<std::string> planNames(const std::string& dir, const std::vector<std::string>& names,
+                                       const std::vector<std::string>& wanted) const;
     Result makeFolder(const std::string& dir, const std::string& name);
     long long measure(const std::string& path, int& files, const Progress& progress) const;
+
+    // The size of all files in the folder; into sizes also those of all the folders in it.
+    long long folderSizes(const std::string& dir, std::map<std::string, long long>& sizes, const Progress& progress) const;
 
     Result toTrash(const std::vector<std::string>& names, const std::string& dir);
     std::vector<Trashed> trash() const;  // the newest first

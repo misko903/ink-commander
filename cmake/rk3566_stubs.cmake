@@ -1,7 +1,7 @@
 # An empty libinkview.so to link against, see rk3566.cmake. A function missing here fails the linking.
 set(STUBS ${CMAKE_BINARY_DIR}/stubs)
 set(INKVIEW_CALLS ClearScreen CloseApp CloseProgressbar Dialog Dialog3 DrawBitmap DrawPanel DrawTextRect FillArea FullUpdate
-    GetDeviceModel GetOrientation GetSoftwareVersion InkViewMain OpenBook OpenFont OpenKeyboard
+    GetBookInfo GetDeviceModel GetOrientation GetSoftwareVersion InkViewMain OpenBook OpenFont OpenKeyboard
     OpenProgressbar PanelHeight PartialUpdate ScreenHeight ScreenWidth SetFont SetHardTimer SetOrientation
     SetPanelType StringWidth UpdateProgressbar currentLang iv_get_default_font)
 set(code "")

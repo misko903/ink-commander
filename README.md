@@ -1,11 +1,13 @@
 # Ink Commander
 
-A file manager with two panels for PocketBook readers, in the manner of Double Commander. The reader lies on its longer side and the panels are side by side. Unofficial, not affiliated with PocketBook.
+A file manager with two panels for PocketBook readers, in the manner of Double Commander. The panels are side by side with the reader held sideways, or one above the other, or only one is shown, with the reader upright. Unofficial, not affiliated with PocketBook.
 
-**Test version.** It runs on the PB634. Whether a moved book keeps its page and bookmarks has not been checked yet, so try that on a copy first.
+**Test version.** It runs on the PB634. Whether a moved or renamed book keeps its page and bookmarks has not been checked yet, so try that on a copy first.
 
 - Copy and move from the panel with the black header to the other one, rename, make folders, open books.
 - Search by a part of the name in all folders, also without accents.
+- Favorite folders under the star, and a list of what takes up space.
+- Rename many files at once: “Author - Title” from the data of the books, or replace a part of the names. The new names are shown first.
 - Each panel sorted by name, date, size or type.
 - Deleted and replaced files go to a trash and can be brought back.
 - A copy gets its name only when it is complete, so Cancel or an empty battery leaves no half of a book.

@@ -11,7 +11,6 @@
 {"move", {"Move", "Presunúť", "Přesunout", "Verschieben", "Przenieś", "Déplacer", "Mover", "Sposta"}},
 {"rename", {"Rename", "Premenovať", "Přejmenovat", "Umbenennen", "Zmień nazwę", "Renommer", "Renombrar", "Rinomina"}},
 {"delete", {"Delete", "Zmazať", "Smazat", "Löschen", "Usuń", "Supprimer", "Eliminar", "Elimina"}},
-{"new_folder", {"New folder", "Nový priečinok", "Nová složka", "Neuer Ordner", "Nowy folder", "Nouv. dossier", "Nueva carpeta", "Nuova cartella"}},
 {"more", {"More", "Viac", "Více", "Mehr", "Więcej", "Plus", "Más", "Altro"}},
 {"mark_all", {"Mark all", "Označiť všetko", "Označit vše", "Alles markieren", "Zaznacz wszystko", "Tout cocher", "Marcar todo", "Seleziona tutto"}},
 {"mark_none", {"Unmark all", "Zrušiť označenie", "Zrušit označení", "Markierung aufheben", "Odznacz wszystko", "Tout décocher", "Desmarcar todo", "Deseleziona tutto"}},
@@ -99,3 +98,4 @@
 {"bulk_nothing", {"No name would change. For books it needs the author and the title, and the reader does not know them for every book.", "Žiadny názov by sa nezmenil. Pri knihách treba autora a názov a tie čítačka nepozná pri každej knihe.", "Žádný název by se nezměnil. U knih je potřeba autor a název a ty čtečka nezná u každé knihy.", "Kein Name würde sich ändern. Bei Büchern braucht es Autor und Titel, und die kennt der Reader nicht bei jedem Buch.", "Żadna nazwa by się nie zmieniła. Dla książek potrzebny jest autor i tytuł, a czytnik nie zna ich dla każdej książki.", "Aucun nom ne changerait. Pour les livres, il faut l’auteur et le titre, que la liseuse ne connaît pas pour chaque livre.", "No cambiaría ningún nombre. Para los libros hacen falta el autor y el título, y el lector no los conoce en todos.", "Nessun nome cambierebbe. Per i libri servono autore e titolo, che il lettore non conosce per ogni libro."}},
 {"reading_books", {"Reading the data of the books…", "Čítam údaje o knihách…", "Čtu údaje o knihách…", "Lese die Buchdaten…", "Odczytuję dane książek…", "Lecture des données des livres…", "Leyendo los datos de los libros…", "Leggo i dati dei libri…"}},
 {"unchanged", {"Unchanged: %d", "Bez zmeny: %d", "Beze změny: %d", "Unverändert: %d", "Bez zmian: %d", "Inchangés : %d", "Sin cambios: %d", "Invariati: %d"}},
+{"folder_plus", {"Folder", "Priečinok", "Složka", "Ordner", "Folder", "Dossier", "Carpeta", "Cartella"}},

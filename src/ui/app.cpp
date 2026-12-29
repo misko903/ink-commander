@@ -4,6 +4,7 @@
 #include <sys/stat.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdarg>
 #include <cstdio>
 #include <mutex>
@@ -35,6 +36,7 @@ const int FULL_EVERY = 12;      // partial updates leave shadows on electronic i
 
 Ui* ui = nullptr;
 ifont *headFont = nullptr, *rowFont = nullptr, *subFont = nullptr;
+ifont* barFonts[4] = {};        // from the largest one
 std::function<void()> laterFn;
 std::function<void(int)> dialogDone;
 char typed[256];
@@ -128,6 +130,24 @@ std::vector<std::string> storages() {
     std::vector<std::string> out = {ROOT};
     if (!cardRoot().empty()) out.push_back(cardRoot());
     return out;
+}
+
+void roundFrame(int x, int y, int w, int h, int r, int line, int color) {
+    auto part = [](double d) { return std::max(0.0, std::min(1.0, d + 0.5)); };  // of the pixel inside the circle
+    FillArea(x + r, y, w - 2 * r, line, color);
+    FillArea(x + r, y + h - line, w - 2 * r, line, color);
+    FillArea(x, y + r, line, h - 2 * r, color);
+    FillArea(x + w - line, y + r, line, h - 2 * r, color);
+    for (int i = 0; i < r; ++i)
+        for (int j = 0; j < r; ++j) {
+            const double dx = r - j - 0.5, dy = r - i - 0.5, d = std::sqrt(dx * dx + dy * dy), ink = part(r - d) - part(r - line - d);
+            if (ink <= 0) continue;
+            const int gray = static_cast<int>(255 * (1 - ink) + (color & 0xff) * ink) * 0x010101;
+            FillArea(x + j, y + i, 1, 1, gray);
+            FillArea(x + w - 1 - j, y + i, 1, 1, gray);
+            FillArea(x + j, y + h - 1 - i, 1, 1, gray);
+            FillArea(x + w - 1 - j, y + h - 1 - i, 1, 1, gray);
+        }
 }
 
 void frame(int x, int y, int w, int h, int line, int color) {
@@ -233,11 +253,12 @@ void Ui::layout() {
         headFont = OpenFont(bold, side / 38, 1);
         rowFont = OpenFont(plain, side / 38, 1);
         subFont = OpenFont(plain, side / 50, 1);
+        for (int i = 0; i < 4; ++i) barFonts[i] = OpenFont(plain, side / (50 + 5 * i), 1);
     }
     margin_ = side / 60;
     headH_ = side / 19;
     footH_ = side / 25;
-    barH_ = width_ > height_ ? side / 17 : side / 14;  // upright the text is below the icon
+    barH_ = side / 14;
     const int room = area(0).h - headH_ - footH_;
     perPage_ = std::max(1, room / (side / 18));
     rowH_ = room / perPage_;
@@ -480,40 +501,33 @@ void Ui::drawBar() {
                      else bulkMenu();
                  })},
                 {Icon::Trash, "delete", when(can, [this] { removeMarked(); })},
-                {Icon::NewFolder, "new_folder", when(files_.canWriteTo(p.path), [this] { newFolder(); })},
+                {Icon::NewFolder, "folder_plus", when(files_.canWriteTo(p.path), [this] { newFolder(); })},
                 {Icon::Search, "search", [this] { search(); }},
                 {Icon::More, "more", [this] { moreMenu(); }}};
     }
-    const int y = height_ - barH_, n = static_cast<int>(bar_.size());
+    // All of the same size, the icon above the text. The font gets smaller until the longest text fits.
+    const int y = height_ - barH_, n = static_cast<int>(bar_.size()), gap = margin_ / 3;
+    const int cell = std::min(width_ / n, width_ / 4), first = (width_ - cell * n) / 2, w = cell - gap, h = barH_ - 3 - 2 * gap;
+    ifont* barFont = nullptr;
+    for (ifont* f : barFonts) {
+        SetFont(barFont = f, BLACK);
+        int longest = 0;
+        for (const Button& b : bar_) longest = std::max(longest, StringWidth(T(b.key)));
+        if (longest <= w - 2 * gap) break;
+    }
     FillArea(0, y, width_, barH_, WHITE);
     FillArea(0, y, width_, 3, BLACK);
-    // The text is beside the icon, or below it when the screen is upright. A longer text gets a wider button.
-    const bool below = width_ < height_;
-    const int icon = barH_ * (below ? 8 : 9) / 20, gap = barH_ / 8, text = barH_ * 7 / 20;
-    SetFont(subFont, BLACK);
-    int room = width_;
-    for (Button& b : bar_) {
-        b.w = StringWidth(T(b.key)) + (below ? 0 : icon + gap);
-        room -= b.w;
-    }
-    int x = 0;
+    const int icon = h * 9 / 20, text = h * 8 / 20, top = y + 3 + gap;
     for (int i = 0; i < n; ++i) {
         Button& b = bar_[i];
-        const int content = b.w, color = b.action ? BLACK : LGRAY;
-        b.x = x;
-        b.w = i + 1 < n ? content + room / n : width_ - x;
-        SetFont(subFont, color);
-        if (below) {
-            const int top = y + 3 + (barH_ - 3 - icon - text) / 2;
-            drawIcon(b.icon, x + (b.w - icon) / 2, top, icon, color);
-            DrawTextRect(x + 3, top + icon, b.w - 4, text, T(b.key), ALIGN_CENTER | VALIGN_MIDDLE | DOTS);
-        } else {
-            const int left = x + std::max(gap / 2, (b.w - content) / 2);
-            drawIcon(b.icon, left, y + 3 + (barH_ - 3 - icon) / 2, icon, color);
-            DrawTextRect(left + icon + gap, y + 3, x + b.w - left - icon - gap, barH_ - 3, T(b.key), ALIGN_LEFT | VALIGN_MIDDLE | DOTS);
-        }
-        if (i) FillArea(x, y + barH_ / 5, 2, barH_ * 3 / 5, DGRAY);
-        x += b.w;
+        const int color = b.action ? BLACK : LGRAY;
+        b.x = first + i * cell;
+        b.w = cell;
+        const int x = b.x + gap / 2;
+        roundFrame(x, top, w, h, margin_ / 2, 2, color);
+        drawIcon(b.icon, x + (w - icon) / 2, top + h / 15, icon, color);
+        SetFont(barFont, color);
+        DrawTextRect(x + 3, top + h - text - h / 20, w - 6, text, T(b.key), ALIGN_CENTER | VALIGN_MIDDLE | DOTS);
     }
 }
 

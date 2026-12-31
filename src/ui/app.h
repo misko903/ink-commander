@@ -107,6 +107,7 @@ private:
     Area area(int index) const;  // the panel with its head and foot; the only one has both heads in one line
     bool visible(int index) const { return view_ != View::Single || index == active_; }
     Area headArea(int index) const;
+    Area styleArea(int index) const;  // the button in the head that shows how the files are listed; empty for the storages
     Grid grid(int index) const;
     Area cell(int index, int row) const;
     int rowAt(int index, int x, int y) const;  // -1: none
@@ -138,6 +139,7 @@ private:
     void styleMenu();
     std::string coverKey(const std::string& path, const Entry& e, int w, int h) const;
     void coverStep();  // timer, loads one cover
+    void coversPaused();  // nothing is read now, so the end of the program is not the fault of a book
     void search();
     void foundMenu(size_t i);
     void foundOpen(size_t i, bool inFolder);

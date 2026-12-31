@@ -1,7 +1,7 @@
 // Icons of the screens: bitmaps drawn by tools/make_icons.py, independent of the fonts on the device.
 #pragma once
 namespace ic {
-enum class Icon { None, Up, Folder, Book, File, Card, Back, Next, Copy, Move, Rename, Trash, NewFolder, More, Undo, Tick, Search, Star, On, Off };
+enum class Icon { None, Up, Folder, Book, File, Card, Back, Next, Copy, Move, Rename, Trash, NewFolder, More, Undo, Tick, Search, Star, On, Off, AsList, AsDetails, AsPictures };
 // Draws the icon into the square (x, y, size, size); color and background are grays.
 void drawIcon(Icon icon, int x, int y, int size, int color, int background = 0xffffff);
 // Since 6.8 the firmware itself inverts the whole screen in its dark mode, for the programs that allow it. This allows it

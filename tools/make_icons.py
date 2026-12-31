@@ -30,6 +30,10 @@ ICONS = {
           '<g stroke="white" fill="none" stroke-width="2.8"><ellipse cx="58" cy="50.5" rx="5.6" ry="6.3"/><path d="M69.5 57V44M69.5 50Q70 44 74.5 44Q79 44 79 50V57"/></g>',
     "Off": '<g stroke="#777" stroke-width="2.6"><rect x="2" y="29" width="96" height="42" rx="21"/><rect x="2" y="29" width="63" height="42" rx="21" fill="#777"/></g>'
            '<g stroke="white" fill="none" stroke-width="2.8"><ellipse cx="24" cy="50.5" rx="5.6" ry="6.3"/><path d="M37.5 57V44Q37.5 39.5 42 40M34 46H41M47.5 57V44Q47.5 39.5 52 40M44 46H51"/></g>',
+    # how the files of a panel are listed
+    "AsList": '<path d="M12 16H32V36H12ZM12 64H32V84H12ZM46 18H88M46 34H72M46 66H88M46 82H72"/>',
+    "AsDetails": '<path d="M12 16H14M28 16H88M12 39H14M28 39H88M12 62H14M28 62H88M12 85H14M28 85H88" stroke-width="7"/>',
+    "AsPictures": '<path d="M12 12H42V42H12ZM58 12H88V42H58ZM12 58H42V88H12ZM58 58H88V88H58Z"/>',
 }
 
 root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

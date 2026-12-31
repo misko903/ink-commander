@@ -8,7 +8,7 @@ A file manager with two panels for PocketBook readers, in the manner of Double C
 - Search by a part of the name in all folders, also without accents.
 - Favorite folders under the star, and a list of what takes up space.
 - Rename many files at once: “Author - Title” from the data of the books, or replace a part of the names. The new names are shown first.
-- Files as a list, with details in one line, or as pictures with the covers of books.
+- Files as a list, with details in one line, or as pictures with the covers of books. The button next to the star switches it, for each panel alone.
 - Dark mode as it is set in the reader (firmware 6.8 or newer). Covers and pictures keep their look.
 - Each panel sorted by name, date, size or type.
 - Deleted and replaced files go to a trash and can be brought back.
@@ -20,7 +20,7 @@ A file manager with two panels for PocketBook readers, in the manner of Double C
 
 From [PB Community Market](https://github.com/misko903/pocketbook-market), or unpack `ink-commander-pocketbook.zip` from the latest release into the root of the reader's storage.
 
-The log is in `system/config/ink-commander/log.txt`, the trash in `system/ink-commander/trash`. Empty the trash before you remove the application.
+The log is in `system/config/ink-commander/ink-commander.log`, the trash in `system/ink-commander/trash`. Empty the trash before you remove the application.
 
 ## Building
 

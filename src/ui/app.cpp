@@ -26,8 +26,9 @@ namespace {
 #endif
 const std::string ROOT = IC_STORAGE;
 const std::string CONFIG = ROOT + "/system/config/ink-commander";
-const std::string STATE = CONFIG + "/state.txt";
-const std::string LOG = CONFIG + "/log.txt";
+// Never .txt or another type of a book: the reader looks for books after a restart and after the cable is unplugged.
+const std::string STATE = CONFIG + "/state.cfg";
+const std::string LOG = CONFIG + "/ink-commander.log";
 const char* const TITLE = "Ink Commander";
 const std::string LOADING = CONFIG + "/loading-pictures";  // there only while covers are read
 const size_t MAX_COVERS = 72;    // in the memory
@@ -194,6 +195,10 @@ int Ui::onEvent(int type, int par1, int par2) {
             language = setLang(code ? code : "en");
             firstOrientation_ = GetOrientation();
             SetPanelType(PANEL_ENABLED);
+            const std::string oldState = CONFIG + "/state.txt", oldLog = CONFIG + "/log.txt";  // up to 0.5.0
+            if (exists(STATE)) unlink(oldState.c_str());
+            else std::rename(oldState.c_str(), STATE.c_str());
+            unlink(oldLog.c_str());
             const bool dark = followDarkMode();
             loadState();
             appLog("start %s, %s, dark mode %s, reader %s, firmware %s, orientation %d", IC_VERSION, language.c_str(),
@@ -202,7 +207,8 @@ int Ui::onEvent(int type, int par1, int par2) {
             files_.cleanUp();
             if (exists(LOADING)) {  // a broken book has ended the program: the next start must not try it again
                 appLog("the pictures were not finished, back to the list");
-                for (Panel& p : panels_) p.style = Style::List;
+                for (Panel& p : panels_)
+                    if (p.style == Style::Pictures) p.style = Style::List;
                 unlink(LOADING.c_str());
             }
             break;
@@ -302,6 +308,13 @@ Ui::Area Ui::headArea(int index) const {
         a.w = index ? width_ - a.x : width_ / 2 - 1;
     }
     return a;
+}
+
+Ui::Area Ui::styleArea(int index) const {
+    const Area a = headArea(index);
+    if (panels_[index].path.empty()) return {a.x + a.w, a.y, 0, 0};
+    const int star = headH_ * 11 / 10;  // what is left for the star
+    return {a.x + a.w - star - headH_, a.y, headH_, headH_};
 }
 
 Ui::Grid Ui::grid(int index) const {
@@ -490,10 +503,18 @@ void Ui::drawTile(int index, const Area& a, int row) {
     if (!up) drawBox(a.x + a.w - gap - box, a.y + gap, box, p.marked.count(e.name) > 0);
 }
 
+void Ui::coversPaused() {
+    coversLoaded_ = 0;
+    unlink(LOADING.c_str());
+}
+
 // Covers take long, so the page is shown with icons first. One is loaded at a time, a touch can come in between.
 void Ui::coverStep() {
-    if (waiting_.empty() || task_ || menuOpen_ || inList() || hidden_) return;  // all of them end with a new drawing
-    if (dialogDone || typedDone) return SetHardTimer("ic_covers", coverTimer, 500);  // these do not
+    if (waiting_.empty() || task_ || menuOpen_ || inList() || hidden_) return coversPaused();  // all of them end with a new drawing
+    if (dialogDone || typedDone) {  // these do not
+        coversPaused();
+        return SetHardTimer("ic_covers", coverTimer, 500);
+    }
     if (!coversLoaded_) {
         mk::writeFileAtomic(LOADING, "");
         coverShown_ = std::time(nullptr);
@@ -533,8 +554,7 @@ void Ui::coverStep() {
     }
     if (waiting_.empty()) {
         appLog("covers: %d", coversLoaded_);
-        coversLoaded_ = 0;
-        unlink(LOADING.c_str());
+        coversPaused();
     } else {
         SetHardTimer("ic_covers", coverTimer, 20);
     }
@@ -620,10 +640,14 @@ void Ui::drawPanelHead(int index) {
     const bool black = index == active_;
     const Icon icon = p.path.size() && files_.rootOf(p.path) != ROOT ? Icon::Card : Icon::Folder;
     FillArea(a.x, a.y, a.w, headH_, black ? BLACK : WHITE);
-    drawHead(a.x, a.y, a.w - headH_ + margin_ / 2, icon, title(p.path), black);
+    const Area button = styleArea(index);
+    drawHead(a.x, a.y, button.w ? button.x - a.x + margin_ / 2 : a.w - headH_ + margin_ / 2, icon, title(p.path), black);
     if (!black) FillArea(a.x, a.y + headH_ - 3, a.w, 3, BLACK);
     const int star = headH_ * 11 / 20;
     drawIcon(Icon::Star, a.x + a.w - margin_ - star, a.y + (headH_ - star) / 2, star, black ? WHITE : BLACK, black ? BLACK : WHITE);
+    if (button.w)
+        drawIcon(p.style == Style::List ? Icon::AsList : p.style == Style::Details ? Icon::AsDetails : Icon::AsPictures,
+                 button.x + (button.w - star) / 2, a.y + (headH_ - star) / 2, star, black ? WHITE : BLACK, black ? BLACK : WHITE);
 }
 
 void Ui::drawPanel(int index) {
@@ -958,7 +982,11 @@ void Ui::tap(int x, int y) {
     const Area a = area(index);
     const int px = x - a.x, pw = a.w;
     if (y < a.y + headH_) {
-        const Area h = headArea(index);
+        const Area h = headArea(index), button = styleArea(index);
+        if (x >= button.x && x < button.x + button.w) {
+            active_ = index;
+            return styleMenu();
+        }
         if (index == active_ || x >= h.x + h.w - headH_ * 5 / 4) return favorites(index);  // the star
         return activate(index);
     }

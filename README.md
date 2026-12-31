@@ -2,7 +2,7 @@
 
 A file manager with two panels for PocketBook readers, in the manner of Double Commander. The panels are side by side with the reader held sideways, or one above the other, or only one is shown, with the reader upright. Unofficial, not affiliated with PocketBook.
 
-**Test version.** It runs on the PB634. Whether a moved or renamed book keeps its page and bookmarks has not been checked yet, so try that on a copy first.
+Tested on the PB634. Whether a moved or renamed book keeps its page and bookmarks has not been checked yet, so try that on a copy first.
 
 - Copy and move from the panel with the black header to the other one, rename, make folders, open books.
 - Search by a part of the name in all folders, also without accents.

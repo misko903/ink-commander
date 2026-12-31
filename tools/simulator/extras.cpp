@@ -13,6 +13,12 @@ const char* env(const char* name, const char* fallback) {
 }
 }  // namespace
 
+// Dark mode of the firmware since 6.8: SIM_DARK=1, or "dark" in the script switches it.
+bool simInverted = false;
+extern "C" void IvSetAppCapability(int) { simInverted = std::getenv("SIM_DARK") != nullptr; }
+extern "C" bool IvGetScreenModeInversion() { return simInverted; }
+extern "C" int simNegative(int change) { return simInverted ^= change != 0; }
+
 extern "C" {
 bookinfo* GetBookInfo(const char* path) {  // made up; no data for names that begin with "Kniha"
     static bookinfo b;

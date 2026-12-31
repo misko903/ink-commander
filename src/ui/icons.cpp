@@ -2,6 +2,7 @@
 // scaled to the needed size with area averaging and cached.
 #include "icons.h"
 
+#include <dlfcn.h>
 #include <inkview.h>
 
 #include <cstdlib>
@@ -63,6 +64,27 @@ void drawIcon(Icon icon, int x, int y, int size, int color, int background) {
     if (b) DrawBitmap(x, y, b);
 }
 
+bool followDarkMode() {
+    auto allow = reinterpret_cast<void (*)(int)>(dlsym(RTLD_DEFAULT, "IvSetAppCapability"));
+    if (!allow || !dlsym(RTLD_DEFAULT, "IvGetScreenModeInversion")) return false;
+    allow(1 << 0);  // APP_CAPABILITY_SUPPORT_SCREEN_INVERSION
+    return true;
+}
+
+bool inverted() {
+    static const auto get = reinterpret_cast<bool (*)()>(dlsym(RTLD_DEFAULT, "IvGetScreenModeInversion"));
+    return get && get();
+}
+
+namespace {
+void invert(ibitmap* b) {
+    const size_t size = static_cast<size_t>(b->scanline) * b->height;
+    const bool alpha = (b->depth & 0xff) == 32;  // the fourth byte is not a color
+    for (size_t i = 0; i < size; ++i)
+        if (!alpha || i % 4 != 3) b->data[i] = static_cast<unsigned char>(~b->data[i]);
+}
+}  // namespace
+
 // Really an ibitmap of InkView, hidden so that the header does not need it.
 Picture* loadPicture(const char* path, bool book, int w, int h) {
     ibitmap* b;
@@ -77,8 +99,9 @@ Picture* loadPicture(const char* path, bool book, int w, int h) {
     return reinterpret_cast<Picture*>(b);
 }
 
-void drawPicture(const Picture* picture, int x, int y, int w, int h) {
-    const ibitmap* b = reinterpret_cast<const ibitmap*>(picture);
+void drawPicture(Picture* picture, int x, int y, int w, int h) {
+    ibitmap* b = reinterpret_cast<ibitmap*>(picture);
+    const bool negative = inverted();
     int pw = b->width, ph = b->height;
     if (pw > w || ph > h) {  // larger than asked for
         if (pw * h > ph * w) {
@@ -91,8 +114,10 @@ void drawPicture(const Picture* picture, int x, int y, int w, int h) {
     }
     x += (w - pw) / 2;
     y += (h - ph) / 2;
+    if (negative) invert(b);
     if (pw == b->width && ph == b->height) DrawBitmap(x, y, b);
     else StretchBitmap(x, y, pw, ph, b, 0);
+    if (negative) invert(b);
     DrawRect(x, y, pw, ph, DGRAY);
 }
 

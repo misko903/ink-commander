@@ -194,8 +194,10 @@ int Ui::onEvent(int type, int par1, int par2) {
             language = setLang(code ? code : "en");
             firstOrientation_ = GetOrientation();
             SetPanelType(PANEL_ENABLED);
+            const bool dark = followDarkMode();
             loadState();
-            appLog("start %s, %s, reader %s, firmware %s, orientation %d", IC_VERSION, language.c_str(), GetDeviceModel(),
+            appLog("start %s, %s, dark mode %s, reader %s, firmware %s, orientation %d", IC_VERSION, language.c_str(),
+                   !dark ? "unknown" : inverted() ? "on" : "off", GetDeviceModel(),
                    GetSoftwareVersion(), firstOrientation_);
             files_.cleanUp();
             if (exists(LOADING)) {  // a broken book has ended the program: the next start must not try it again
@@ -215,6 +217,12 @@ int Ui::onEvent(int type, int par1, int par2) {
             layout();
             loadAll();
             draw();
+            break;
+        case EVT_INVERTED:  // switched in the panel of the reader, which inverts the rest itself
+            appLog("dark mode %s", inverted() ? "on" : "off");
+            if (hidden_ || task_) break;
+            if (dialogDone || typedDone) FullUpdate();  // a drawing would cover them
+            else draw();
             break;
         case EVT_POINTERDOWN:
             held_ = false;
@@ -444,7 +452,7 @@ void Ui::drawTile(int index, const Area& a, int row) {
     const Entry e = up ? Entry() : p.entries[row - (hasUp(p) ? 1 : 0)];
     SetFont(barFonts[2], BLACK);
     const int gap = margin_ / 3, line = rowH_ * 7 / 20, w = a.w - 2 * gap, h = a.h - 2 * line - 2 * gap, y = a.y + a.h - 2 * line - gap / 2;
-    const Picture* picture = nullptr;
+    Picture* picture = nullptr;
     if (!e.dir && (isBook(e.name) || (isPicture(e.name) && e.size <= MAX_PICTURE))) {
         const auto it = covers_.find(coverKey(joinPath(p.path, e.name), e, w, h));
         if (it == covers_.end()) {

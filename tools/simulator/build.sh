@@ -9,4 +9,4 @@ INC=(-isystem "$PBSDK/usr/arm-obreey-linux-gnueabi/sysroot/usr/local/include" $(
 gcc -w -O1 -g "${INC[@]}" -c tools/simulator/inkview_nachbau.c -o build/nachbau.o
 g++ -std=c++14 -O1 -g -Wall -Wextra "${INC[@]}" -Isrc/core -DIC_VERSION='"sim"' -DIC_STORAGE="\"$STORAGE\"" -DIC_CARD="\"${CARD:-$STORAGE-card}\"" \
     src/ui/*.cpp src/core/*.cpp tools/simulator/extras.cpp build/nachbau.o \
-    -o build/sim $(pkg-config --libs freetype2) -rdynamic -lpthread -lm
+    -o build/sim $(pkg-config --libs freetype2) -rdynamic -ldl -lpthread -lm

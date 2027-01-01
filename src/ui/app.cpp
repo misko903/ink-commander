@@ -138,6 +138,23 @@ std::vector<std::string> storages() {
     return out;
 }
 
+Icon iconOf(const std::string& name, bool dir) {
+    if (dir) return Icon::Folder;
+    switch (kindOf(name)) {
+        case Kind::Book: return Icon::Book;
+        case Kind::Pdf: return Icon::Pdf;
+        case Kind::Text: return Icon::Text;
+        case Kind::Web: return Icon::Web;
+        case Kind::Picture: return Icon::Image;
+        case Kind::Music: return Icon::Music;
+        case Kind::Archive: return Icon::Archive;
+        case Kind::Program: return Icon::Program;
+        case Kind::Settings: return Icon::Settings;
+        case Kind::Font: return Icon::Font;
+        default: return Icon::File;
+    }
+}
+
 void roundFrame(int x, int y, int w, int h, int r, int line, int color) {
     auto part = [](double d) { return std::max(0.0, std::min(1.0, d + 0.5)); };  // of the pixel inside the circle
     FillArea(x + r, y, w - 2 * r, line, color);
@@ -437,7 +454,7 @@ void Ui::drawDetails(const Area& a, const Panel& p, int row) {
     const bool up = hasUp(p) && row == 0;
     const Entry e = up ? Entry() : p.entries[row - (hasUp(p) ? 1 : 0)];
     const int s = a.h * 3 / 5, box = a.h * 3 / 5, x = a.x + margin_ + s + margin_ / 2;
-    drawIcon(up ? Icon::Up : e.dir ? Icon::Folder : isBook(e.name) ? Icon::Book : Icon::File, a.x + margin_, a.y + (a.h - s) / 2, s, BLACK);
+    drawIcon(up ? Icon::Up : iconOf(e.name, e.dir), a.x + margin_, a.y + (a.h - s) / 2, s, BLACK);
     int right = a.x + a.w - margin_;
     if (!up) {
         right -= box;
@@ -479,7 +496,7 @@ void Ui::drawTile(int index, const Area& a, int row) {
         drawPicture(picture, a.x + gap, a.y + gap, w, h);
     } else {
         const int s = std::min(w, h) * 3 / 5;
-        drawIcon(up ? Icon::Up : e.dir ? Icon::Folder : isBook(e.name) ? Icon::Book : Icon::File, a.x + (a.w - s) / 2, a.y + gap + (h - s) / 2, s, BLACK);
+        drawIcon(up ? Icon::Up : iconOf(e.name, e.dir), a.x + (a.w - s) / 2, a.y + gap + (h - s) / 2, s, BLACK);
     }
     // two lines, divided between words when it is possible
     std::string first = up ? ".." : e.name, second;
@@ -595,7 +612,7 @@ Ui::RowView Ui::rowView(const Panel& p, int row) {
     } else {
         sub = sizeText(e.size) + " · " + dateText(e.mtime);
     }
-    return {e.dir ? Icon::Folder : isBook(e.name) ? Icon::Book : Icon::File, e.name, sub, p.marked.count(e.name) ? 1 : 0};
+    return {iconOf(e.name, e.dir), e.name, sub, p.marked.count(e.name) ? 1 : 0};
 }
 
 void Ui::drawPager(int x, int w, int bottom, int page, int count) {
@@ -756,7 +773,7 @@ void Ui::drawList(const std::string& name, int count, const std::function<RowVie
 void Ui::drawTrash() {
     drawList(T("trash"), listCount(), [this](int i) -> RowView {
         const Trashed& t = trash_[i];
-        return {t.dir ? Icon::Folder : isBook(t.name) ? Icon::Book : Icon::File, t.name,
+        return {iconOf(t.name, t.dir), t.name,
                 dateText(t.when) + " · " + title(parentOf(joinPath(t.root, t.original))), trashMarked_.count(t.root + t.id) ? 1 : 0};
     }, "trash_is_empty", Tf("marked_n", static_cast<int>(trashMarked_.size())));
 }
@@ -764,7 +781,7 @@ void Ui::drawTrash() {
 void Ui::drawFound() {
     drawList(Tf("found", words_.c_str()), listCount(), [this](int i) -> RowView {
         const Entry& e = found_[i].entry;
-        return {e.dir ? Icon::Folder : isBook(e.name) ? Icon::Book : Icon::File, e.name,
+        return {iconOf(e.name, e.dir), e.name,
                 (e.dir ? "" : sizeText(e.size) + " · ") + title(found_[i].dir), -1};
     }, "nothing_found", Tf("items", listCount()) + (foundMore_ ? "+" : ""));
 }
@@ -774,7 +791,7 @@ void Ui::drawUsage() {
     drawList(title(usagePath_) + " · " + sizeText(all), listCount(), [this, all](int i) -> RowView {
         const Entry& e = usage_[i];
         const long long percent = all > 0 ? e.size * 100 / all : 0;
-        return {e.dir ? Icon::Folder : isBook(e.name) ? Icon::Book : Icon::File, e.name,
+        return {iconOf(e.name, e.dir), e.name,
                 sizeText(e.size) + " · " + (percent ? "" : "< ") + std::to_string(std::max(1LL, percent)) + " %", -1};
     }, "empty", Tf("free", sizeText(freeSpace(usagePath_)).c_str()));
 }
@@ -1622,8 +1639,9 @@ void Ui::loadState() {
         if (line.compare(0, 2, "l=") == 0)
             for (size_t i = 0; i < 2 && i < value.size(); ++i)
                 if (value[i] >= '0' && value[i] <= '2') panels_[i].style = static_cast<Style>(value[i] - '0');
+        if (line == "v=0") turned_ = false;  // up to 0.6.0 side by side was there without being chosen: now one panel, upright
         if (line == "v=1") view_ = View::Above;
-        if (line == "v=2") view_ = View::Single;
+        if (line == "v=3") view_ = View::Beside;
         if (line.compare(0, 2, "o=") == 0)
             for (size_t i = 0; i < 2 && i < value.size(); ++i)
                 if (value[i] >= '0' && value[i] <= '0' + static_cast<int>(Sort::Type)) panels_[i].sort = static_cast<Sort>(value[i] - '0');

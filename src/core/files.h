@@ -22,6 +22,8 @@ struct Progress {
 
 enum class Sort { Name, Newest, Oldest, Largest, Type };  // stored by number, add new ones at the end
 
+enum class Kind { Other, Book, Pdf, Text, Web, Picture, Music, Archive, Program, Settings, Font };
+
 struct Found {
     std::string dir;  // where the entry is
     Entry entry;
@@ -58,6 +60,7 @@ std::string extensionOf(const std::string& name);  // ".epub", ".fb2.zip" or ""
 std::string freeName(const std::string& path);   // the path, or "name (2).epub" when it is taken
 bool isBook(const std::string& name);
 bool isPicture(const std::string& name);  // one that InkView can show
+Kind kindOf(const std::string& name);      // by the type of the file, only for its icon
 long long freeSpace(const std::string& path);    // -1 when unknown
 
 class Files {

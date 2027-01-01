@@ -1,4 +1,4 @@
-// The screens drawn with InkView: two panels side by side, one above the other or only the active one. Copying runs in a background
+// The screens drawn with InkView: only the active panel, or both side by side or one above the other. Copying runs in a background
 // thread while the progress window is shown; the main thread does not touch files_ meanwhile.
 #pragma once
 #include <atomic>
@@ -36,7 +36,7 @@ private:
         Sort sort = Sort::Name;
         Style style = Style::List;
     };
-    enum class View { Beside, Above, Single };  // stored by number
+    enum class View { Above = 1, Single, Beside };  // stored by number, 0 was Beside up to 0.6.0
     struct Grid {
         int columns, lines, w, h;  // of the cells of a panel
         int count() const { return columns * lines; }
@@ -181,7 +181,7 @@ private:
     Files files_;
     Panel panels_[2];
     int active_ = 0;
-    View view_ = View::Beside;
+    View view_ = View::Single;
     bool everything_ = false, turned_ = false;
     int firstOrientation_ = 0;
     std::map<std::string, int> counts_;  // of the entries in the shown folders

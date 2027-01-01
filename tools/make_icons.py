@@ -34,6 +34,17 @@ ICONS = {
     "AsList": '<path d="M12 16H32V36H12ZM12 64H32V84H12ZM46 18H88M46 34H72M46 66H88M46 82H72"/>',
     "AsDetails": '<path d="M12 16H14M28 16H88M12 39H14M28 39H88M12 62H14M28 62H88M12 85H14M28 85H88" stroke-width="7"/>',
     "AsPictures": '<path d="M12 12H42V42H12ZM58 12H88V42H58ZM12 58H42V88H12ZM58 58H88V88H58Z"/>',
+    # types of files; Book and File are above
+    "Pdf": '<path d="M20 10H60L80 30V90H20ZM60 10V30H80"/><rect x="8" y="43" width="84" height="38" rx="3" fill="black"/>'
+           '<path d="M21 73V51H28A6 6 0 0 1 28 63H21M43 73V51H48A11 11 0 0 1 48 73ZM82 51H70V73M70 62H80" stroke="white" fill="none"/>',
+    "Text": '<path d="M20 10H60L80 30V90H20ZM60 10V30H80M35 46H65M35 60H65M35 74H54"/>',
+    "Web": '<circle cx="50" cy="50" r="40"/><ellipse cx="50" cy="50" rx="17" ry="40"/><path d="M10 50H90"/>',
+    "Image": '<path d="M10 17H90V83H10Z"/><path d="M10 75L36 50L53 66L68 50L90 71" fill="none"/><circle cx="66" cy="34" r="6"/>',
+    "Music": '<path d="M36 76V22L82 12V66M36 38L82 28" fill="none"/><g fill="black"><ellipse cx="25" cy="77" rx="11" ry="9"/><ellipse cx="71" cy="67" rx="11" ry="9"/></g>',
+    "Archive": '<path d="M17 36V88H83V36M10 14H90V36H10ZM40 53H60"/>',
+    "Program": '<path d="M10 16H90V84H10ZM26 36L41 50L26 64M51 66H73"/>',
+    "Settings": '<path d="M10 24H90M10 50H90M10 76H90"/><circle cx="66" cy="24" r="9"/><circle cx="32" cy="50" r="9"/><circle cx="58" cy="76" r="9"/>',
+    "Font": '<path d="M20 10H60L80 30V90H20ZM60 10V30H80M35 78L50 42L65 78M40 67H60"/>',
 }
 
 root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

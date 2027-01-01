@@ -288,6 +288,25 @@ bool isPicture(const std::string& name) {
     return end == ".jpg" || end == ".jpeg" || end == ".png";
 }
 
+Kind kindOf(const std::string& name) {
+    static const std::map<std::string, Kind> KINDS = {
+        {".pdf", Kind::Pdf},
+        {".txt", Kind::Text}, {".rtf", Kind::Text}, {".doc", Kind::Text}, {".docx", Kind::Text}, {".odt", Kind::Text},
+        {".md", Kind::Text}, {".log", Kind::Text}, {".csv", Kind::Text},
+        {".htm", Kind::Web}, {".html", Kind::Web},
+        {".jpg", Kind::Picture}, {".jpeg", Kind::Picture}, {".png", Kind::Picture}, {".bmp", Kind::Picture},
+        {".gif", Kind::Picture}, {".svg", Kind::Picture}, {".webp", Kind::Picture}, {".tif", Kind::Picture}, {".tiff", Kind::Picture},
+        {".mp3", Kind::Music}, {".m4a", Kind::Music}, {".m4b", Kind::Music}, {".ogg", Kind::Music}, {".opus", Kind::Music},
+        {".flac", Kind::Music}, {".wav", Kind::Music}, {".aac", Kind::Music}, {".wma", Kind::Music},
+        {".zip", Kind::Archive}, {".rar", Kind::Archive}, {".7z", Kind::Archive}, {".tar", Kind::Archive}, {".gz", Kind::Archive},
+        {".tgz", Kind::Archive}, {".bz2", Kind::Archive}, {".xz", Kind::Archive},
+        {".app", Kind::Program}, {".sh", Kind::Program}, {".lua", Kind::Program}, {".py", Kind::Program},
+        {".cfg", Kind::Settings}, {".conf", Kind::Settings}, {".ini", Kind::Settings}, {".json", Kind::Settings}, {".xml", Kind::Settings},
+        {".ttf", Kind::Font}, {".otf", Kind::Font}, {".ttc", Kind::Font}};
+    const auto it = KINDS.find(lower(extensionOf(name)));
+    return it != KINDS.end() ? it->second : isBook(name) ? Kind::Book : Kind::Other;
+}
+
 long long freeSpace(const std::string& path) {
     struct statvfs s;
     return statvfs(path.c_str(), &s) == 0 ? static_cast<long long>(s.f_bavail) * static_cast<long long>(s.f_frsize) : -1;

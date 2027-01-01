@@ -142,6 +142,19 @@ TEST(names) {
     CHECK(!isBook("X.zip"));
     CHECK(isPicture("a b.JPG"));
     CHECK(!isPicture("jpg"));
+    CHECK(kindOf("X.FB2.ZIP") == Kind::Book);
+    CHECK(kindOf("X.zip") == Kind::Archive);
+    CHECK(kindOf("a b.PDF") == Kind::Pdf);
+    CHECK(kindOf("a.txt") == Kind::Text);
+    CHECK(kindOf("a.html") == Kind::Web);
+    CHECK(kindOf("a.JPG") == Kind::Picture);
+    CHECK(kindOf("a.mp3") == Kind::Music);
+    CHECK(kindOf("InkCommander.app") == Kind::Program);
+    CHECK(kindOf("state.cfg") == Kind::Settings);
+    CHECK(kindOf("Roboto.ttf") == Kind::Font);
+    CHECK(kindOf("LICENSE") == Kind::Other);
+    CHECK(kindOf("zip") == Kind::Other);
+    CHECK(kindOf("a.xyz") == Kind::Other);
 }
 
 TEST(listing_hides_the_system) {
